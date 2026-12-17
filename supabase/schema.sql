@@ -1,36 +1,41 @@
 -- ============================================================
--- MONEY TREES — Script SQL Maestro
+-- MONEY TREES — Script SQL Maestro (Fuente Única de Verdad)
 -- ============================================================
 -- Ejecutar en: Supabase → SQL Editor → New Query → Run
--- Este script crea todas las tablas, triggers, funciones
--- y políticas RLS necesarias para la aplicación.
+-- Uso: Instalaciones desde cero (idempotente).
+-- Para actualizar una base de datos existente, ejecuta los scripts
+-- en supabase/migrations/ en orden cronológico.
 -- ============================================================
 
 -- ============================================================
 -- 1. TABLA: profiles
--- Perfil del usuario, sincronizado con auth.users via trigger
+-- Perfil del usuario, sincronizado con auth.users vía trigger
 -- ============================================================
 CREATE TABLE IF NOT EXISTS public.profiles (
   id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
   full_name TEXT,
-  preferred_currency TEXT DEFAULT 'USD',
-  created_at TIMESTAMPTZ DEFAULT NOW(),
-  updated_at TIMESTAMPTZ DEFAULT NOW()
+  avatar_url TEXT,
+  preferred_currency TEXT NOT NULL DEFAULT 'USD',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY "Los usuarios pueden ver su propio perfil"
+DROP POLICY IF EXISTS "profiles_select_own" ON public.profiles;
+CREATE POLICY "profiles_select_own"
   ON public.profiles FOR SELECT
   USING (auth.uid() = id);
 
-CREATE POLICY "Los usuarios pueden actualizar su propio perfil"
+DROP POLICY IF EXISTS "profiles_update_own" ON public.profiles;
+CREATE POLICY "profiles_update_own"
   ON public.profiles FOR UPDATE
   USING (auth.uid() = id)
   WITH CHECK (auth.uid() = id);
 
 -- ============================================================
 -- 2. FUNCIÓN + TRIGGER: Auto-crear perfil al registrarse
+-- Soporta registro por email/contraseña y OAuth (Google)
 -- ============================================================
 CREATE OR REPLACE FUNCTION public.handle_new_user()
 RETURNS TRIGGER
@@ -39,16 +44,25 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 BEGIN
-  INSERT INTO public.profiles (id, full_name)
+  INSERT INTO public.profiles (id, full_name, avatar_url)
   VALUES (
     NEW.id,
-    COALESCE(NEW.raw_user_meta_data ->> 'full_name', '')
-  );
+    COALESCE(
+      NULLIF(BTRIM(NEW.raw_user_meta_data ->> 'full_name'), ''),
+      NULLIF(BTRIM(NEW.raw_user_meta_data ->> 'name'), ''),
+      ''
+    ),
+    COALESCE(
+      NULLIF(BTRIM(NEW.raw_user_meta_data ->> 'avatar_url'), ''),
+      NULLIF(BTRIM(NEW.raw_user_meta_data ->> 'picture'), '')
+    )
+  )
+  ON CONFLICT (id) DO NOTHING;
+
   RETURN NEW;
 END;
 $$;
 
--- Eliminar trigger si existe para evitar duplicados
 DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
 
 CREATE TRIGGER on_auth_user_created
@@ -59,149 +73,284 @@ CREATE TRIGGER on_auth_user_created
 -- ============================================================
 -- 3. TABLA: accounts (Cuentas / Billeteras)
 -- Tipos: cash, checking, savings, credit_card
--- credit_card permite balance negativo (deuda)
 -- ============================================================
 CREATE TABLE IF NOT EXISTS public.accounts (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
-  type TEXT NOT NULL CHECK (type IN ('cash', 'checking', 'savings', 'credit_card')),
-  balance NUMERIC(15, 2) DEFAULT 0.00,
-  currency TEXT DEFAULT 'USD',
+  type TEXT NOT NULL,
+  balance NUMERIC(15, 2) NOT NULL DEFAULT 0.00,
+  currency TEXT NOT NULL DEFAULT 'USD',
   icon TEXT DEFAULT '💰',
   color TEXT DEFAULT '#6366f1',
-  is_active BOOLEAN DEFAULT TRUE,
-  created_at TIMESTAMPTZ DEFAULT NOW(),
-  updated_at TIMESTAMPTZ DEFAULT NOW()
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+  CONSTRAINT chk_accounts_type
+    CHECK (type IN ('cash', 'checking', 'savings', 'credit_card')),
+  CONSTRAINT chk_accounts_balance_limit
+    CHECK (balance BETWEEN -999999999.99 AND 999999999.99)
 );
 
 ALTER TABLE public.accounts ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY "Los usuarios pueden ver sus propias cuentas"
+DROP POLICY IF EXISTS "accounts_select_own" ON public.accounts;
+CREATE POLICY "accounts_select_own"
   ON public.accounts FOR SELECT
   USING (auth.uid() = user_id);
 
-CREATE POLICY "Los usuarios pueden insertar sus propias cuentas"
+DROP POLICY IF EXISTS "accounts_insert_own" ON public.accounts;
+CREATE POLICY "accounts_insert_own"
   ON public.accounts FOR INSERT
   WITH CHECK (auth.uid() = user_id);
 
-CREATE POLICY "Los usuarios pueden actualizar sus propias cuentas"
+DROP POLICY IF EXISTS "accounts_update_own" ON public.accounts;
+CREATE POLICY "accounts_update_own"
   ON public.accounts FOR UPDATE
   USING (auth.uid() = user_id)
   WITH CHECK (auth.uid() = user_id);
 
-CREATE POLICY "Los usuarios pueden eliminar sus propias cuentas"
+DROP POLICY IF EXISTS "accounts_delete_own" ON public.accounts;
+CREATE POLICY "accounts_delete_own"
   ON public.accounts FOR DELETE
   USING (auth.uid() = user_id);
 
 -- ============================================================
 -- 4. TABLA: categories (Categorías de transacciones)
 -- type: 'income' o 'expense' — estrictamente separados
--- user_id NULL = categoría global del sistema
+-- is_system = TRUE implica user_id IS NULL (categoría global)
 -- ============================================================
 CREATE TABLE IF NOT EXISTS public.categories (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
-  type TEXT NOT NULL CHECK (type IN ('income', 'expense')),
+  type TEXT NOT NULL,
   icon TEXT DEFAULT '📋',
   color TEXT DEFAULT '#8b5cf6',
-  is_system BOOLEAN DEFAULT FALSE,
-  created_at TIMESTAMPTZ DEFAULT NOW()
+  is_system BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+  CONSTRAINT chk_categories_type
+    CHECK (type IN ('income', 'expense')),
+  CONSTRAINT chk_categories_system_owner
+    CHECK (
+      (is_system = TRUE AND user_id IS NULL)
+      OR
+      (is_system = FALSE AND user_id IS NOT NULL)
+    )
 );
+
+-- Evita duplicación de categorías globales del sistema si el seed se ejecuta más de una vez
+CREATE UNIQUE INDEX IF NOT EXISTS uq_categories_system_name_type
+  ON public.categories (LOWER(name), type)
+  WHERE is_system = TRUE;
 
 ALTER TABLE public.categories ENABLE ROW LEVEL SECURITY;
 
--- Los usuarios ven sus categorías propias + las globales del sistema
-CREATE POLICY "Usuarios ven sus categorías y las del sistema"
+DROP POLICY IF EXISTS "categories_select_own_or_system" ON public.categories;
+CREATE POLICY "categories_select_own_or_system"
   ON public.categories FOR SELECT
-  USING (auth.uid() = user_id OR is_system = TRUE);
+  USING (is_system = TRUE OR auth.uid() = user_id);
 
-CREATE POLICY "Usuarios pueden crear categorías propias"
+DROP POLICY IF EXISTS "categories_insert_own" ON public.categories;
+CREATE POLICY "categories_insert_own"
   ON public.categories FOR INSERT
-  WITH CHECK (auth.uid() = user_id AND is_system = FALSE);
+  WITH CHECK (is_system = FALSE AND auth.uid() = user_id);
 
-CREATE POLICY "Usuarios pueden actualizar sus categorías"
+DROP POLICY IF EXISTS "categories_update_own" ON public.categories;
+CREATE POLICY "categories_update_own"
   ON public.categories FOR UPDATE
-  USING (auth.uid() = user_id AND is_system = FALSE)
-  WITH CHECK (auth.uid() = user_id AND is_system = FALSE);
+  USING (is_system = FALSE AND auth.uid() = user_id)
+  WITH CHECK (is_system = FALSE AND auth.uid() = user_id);
 
-CREATE POLICY "Usuarios pueden eliminar sus categorías"
+DROP POLICY IF EXISTS "categories_delete_own" ON public.categories;
+CREATE POLICY "categories_delete_own"
   ON public.categories FOR DELETE
-  USING (auth.uid() = user_id AND is_system = FALSE);
+  USING (is_system = FALSE AND auth.uid() = user_id);
 
 -- ============================================================
 -- 5. TABLA: transactions (Motor de flujo de caja)
 -- Tipos: income, expense, transfer
--- transfer requiere to_account_id y NO requiere category_id
+-- ON DELETE RESTRICT protege integridad contable de cuentas y categorías
 -- ============================================================
 CREATE TABLE IF NOT EXISTS public.transactions (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-  account_id UUID NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
-  to_account_id UUID REFERENCES public.accounts(id) ON DELETE SET NULL,
-  category_id UUID REFERENCES public.categories(id) ON DELETE SET NULL,
-  type TEXT NOT NULL CHECK (type IN ('income', 'expense', 'transfer')),
-  amount NUMERIC(15, 2) NOT NULL CHECK (amount > 0),
+  account_id UUID NOT NULL,
+  to_account_id UUID,
+  category_id UUID,
+  type TEXT NOT NULL,
+  amount NUMERIC(15, 2) NOT NULL,
   description TEXT,
   transaction_date DATE NOT NULL DEFAULT CURRENT_DATE,
-  created_at TIMESTAMPTZ DEFAULT NOW(),
-  updated_at TIMESTAMPTZ DEFAULT NOW(),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
-  -- Reglas de integridad:
-  -- Transferencias DEBEN tener cuenta destino y NO categoría
-  -- Ingresos/Gastos NO deben tener cuenta destino y DEBEN tener categoría
-  CONSTRAINT valid_transfer CHECK (
-    (type = 'transfer' AND to_account_id IS NOT NULL AND category_id IS NULL)
-    OR
-    (type != 'transfer' AND to_account_id IS NULL AND category_id IS NOT NULL)
-  )
+  CONSTRAINT transactions_account_id_fkey
+    FOREIGN KEY (account_id) REFERENCES public.accounts(id) ON DELETE RESTRICT,
+  CONSTRAINT transactions_to_account_id_fkey
+    FOREIGN KEY (to_account_id) REFERENCES public.accounts(id) ON DELETE RESTRICT,
+  CONSTRAINT transactions_category_id_fkey
+    FOREIGN KEY (category_id) REFERENCES public.categories(id) ON DELETE RESTRICT,
+
+  CONSTRAINT chk_transactions_type
+    CHECK (type IN ('income', 'expense', 'transfer')),
+  CONSTRAINT chk_transactions_amount
+    CHECK (amount > 0 AND amount <= 999999999.99),
+  CONSTRAINT chk_transactions_transfer_logic
+    CHECK (
+      (type = 'transfer' AND to_account_id IS NOT NULL AND account_id <> to_account_id AND category_id IS NULL)
+      OR
+      (type IN ('income', 'expense') AND to_account_id IS NULL AND category_id IS NOT NULL)
+    )
 );
 
 ALTER TABLE public.transactions ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY "Usuarios ven sus propias transacciones"
+DROP POLICY IF EXISTS "transactions_select_own" ON public.transactions;
+CREATE POLICY "transactions_select_own"
   ON public.transactions FOR SELECT
   USING (auth.uid() = user_id);
 
-CREATE POLICY "Usuarios pueden crear transacciones"
+-- Valida propiedad de cuentas origen/destino, visibilidad de categoría y coincidencia de tipo
+DROP POLICY IF EXISTS "transactions_insert_own" ON public.transactions;
+CREATE POLICY "transactions_insert_own"
   ON public.transactions FOR INSERT
-  WITH CHECK (auth.uid() = user_id);
+  WITH CHECK (
+    auth.uid() = user_id
+    AND EXISTS (
+      SELECT 1 FROM public.accounts a
+      WHERE a.id = account_id AND a.user_id = auth.uid()
+    )
+    AND (
+      (
+        type = 'transfer'
+        AND to_account_id IS NOT NULL
+        AND account_id <> to_account_id
+        AND category_id IS NULL
+        AND EXISTS (
+          SELECT 1 FROM public.accounts a
+          WHERE a.id = to_account_id AND a.user_id = auth.uid()
+        )
+      )
+      OR
+      (
+        type IN ('income', 'expense')
+        AND to_account_id IS NULL
+        AND category_id IS NOT NULL
+        AND EXISTS (
+          SELECT 1 FROM public.categories c
+          WHERE c.id = category_id
+            AND c.type = transactions.type
+            AND (c.is_system = TRUE OR c.user_id = auth.uid())
+        )
+      )
+    )
+  );
 
-CREATE POLICY "Usuarios pueden actualizar sus transacciones"
+DROP POLICY IF EXISTS "transactions_update_own" ON public.transactions;
+CREATE POLICY "transactions_update_own"
   ON public.transactions FOR UPDATE
   USING (auth.uid() = user_id)
-  WITH CHECK (auth.uid() = user_id);
+  WITH CHECK (
+    auth.uid() = user_id
+    AND EXISTS (
+      SELECT 1 FROM public.accounts a
+      WHERE a.id = account_id AND a.user_id = auth.uid()
+    )
+    AND (
+      (
+        type = 'transfer'
+        AND to_account_id IS NOT NULL
+        AND account_id <> to_account_id
+        AND category_id IS NULL
+        AND EXISTS (
+          SELECT 1 FROM public.accounts a
+          WHERE a.id = to_account_id AND a.user_id = auth.uid()
+        )
+      )
+      OR
+      (
+        type IN ('income', 'expense')
+        AND to_account_id IS NULL
+        AND category_id IS NOT NULL
+        AND EXISTS (
+          SELECT 1 FROM public.categories c
+          WHERE c.id = category_id
+            AND c.type = transactions.type
+            AND (c.is_system = TRUE OR c.user_id = auth.uid())
+        )
+      )
+    )
+  );
 
-CREATE POLICY "Usuarios pueden eliminar sus transacciones"
+DROP POLICY IF EXISTS "transactions_delete_own" ON public.transactions;
+CREATE POLICY "transactions_delete_own"
   ON public.transactions FOR DELETE
   USING (auth.uid() = user_id);
 
 -- ============================================================
--- 6. FUNCIÓN + TRIGGER: Actualizar balance al insertar transacción
+-- 6. TRIGGERS DE BALANCE EN TRANSACCIONES (INSERT / UPDATE / DELETE)
+-- Defensa en profundidad:
+-- - Verifica pertenencia (user_id) dentro de SECURITY DEFINER
+-- - Bloquea cuentas en orden determinístico (ORDER BY id FOR UPDATE)
+--   para prevenir deadlocks y race conditions
 -- ============================================================
+
+-- 6.1 AFTER INSERT
 CREATE OR REPLACE FUNCTION public.update_account_balance_on_insert()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
 AS $$
+DECLARE
+  v_updated_count INTEGER;
 BEGIN
   IF NEW.type = 'income' THEN
-    UPDATE public.accounts SET balance = balance + NEW.amount, updated_at = NOW()
-    WHERE id = NEW.account_id;
+    UPDATE public.accounts
+    SET balance = balance + NEW.amount, updated_at = NOW()
+    WHERE id = NEW.account_id AND user_id = NEW.user_id;
+
+    GET DIAGNOSTICS v_updated_count = ROW_COUNT;
+    IF v_updated_count <> 1 THEN
+      RAISE EXCEPTION 'Cuenta origen inválida o no pertenece al usuario (%)', NEW.account_id;
+    END IF;
 
   ELSIF NEW.type = 'expense' THEN
-    UPDATE public.accounts SET balance = balance - NEW.amount, updated_at = NOW()
-    WHERE id = NEW.account_id;
+    UPDATE public.accounts
+    SET balance = balance - NEW.amount, updated_at = NOW()
+    WHERE id = NEW.account_id AND user_id = NEW.user_id;
+
+    GET DIAGNOSTICS v_updated_count = ROW_COUNT;
+    IF v_updated_count <> 1 THEN
+      RAISE EXCEPTION 'Cuenta origen inválida o no pertenece al usuario (%)', NEW.account_id;
+    END IF;
 
   ELSIF NEW.type = 'transfer' THEN
-    -- Restar de cuenta origen
-    UPDATE public.accounts SET balance = balance - NEW.amount, updated_at = NOW()
-    WHERE id = NEW.account_id;
-    -- Sumar a cuenta destino
-    UPDATE public.accounts SET balance = balance + NEW.amount, updated_at = NOW()
-    WHERE id = NEW.to_account_id;
+    PERFORM id
+    FROM public.accounts
+    WHERE id = ANY(ARRAY[NEW.account_id, NEW.to_account_id])
+      AND user_id = NEW.user_id
+    ORDER BY id
+    FOR UPDATE;
+
+    UPDATE public.accounts
+    SET balance = balance - NEW.amount, updated_at = NOW()
+    WHERE id = NEW.account_id AND user_id = NEW.user_id;
+    GET DIAGNOSTICS v_updated_count = ROW_COUNT;
+    IF v_updated_count <> 1 THEN
+      RAISE EXCEPTION 'Cuenta origen inválida o no pertenece al usuario (%)', NEW.account_id;
+    END IF;
+
+    UPDATE public.accounts
+    SET balance = balance + NEW.amount, updated_at = NOW()
+    WHERE id = NEW.to_account_id AND user_id = NEW.user_id;
+    GET DIAGNOSTICS v_updated_count = ROW_COUNT;
+    IF v_updated_count <> 1 THEN
+      RAISE EXCEPTION 'Cuenta destino inválida o no pertenece al usuario (%)', NEW.to_account_id;
+    END IF;
   END IF;
 
   RETURN NEW;
@@ -215,29 +364,171 @@ CREATE TRIGGER on_transaction_insert
   FOR EACH ROW
   EXECUTE FUNCTION public.update_account_balance_on_insert();
 
--- ============================================================
--- 7. FUNCIÓN + TRIGGER: Revertir balance al eliminar transacción
--- ============================================================
+-- 6.2 AFTER UPDATE (solo cuando cambian campos que afectan balances)
+CREATE OR REPLACE FUNCTION public.update_account_balance_on_update()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_updated_count INTEGER;
+BEGIN
+  IF OLD.user_id IS DISTINCT FROM NEW.user_id THEN
+    RAISE EXCEPTION 'No se permite cambiar el propietario (user_id) de una transacción';
+  END IF;
+
+  -- Bloqueo ordenado de todas las cuentas involucradas (OLD y NEW)
+  PERFORM id
+  FROM public.accounts
+  WHERE id = ANY(ARRAY[OLD.account_id, OLD.to_account_id, NEW.account_id, NEW.to_account_id])
+    AND user_id = NEW.user_id
+  ORDER BY id
+  FOR UPDATE;
+
+  -- 1. Revertir efecto anterior (OLD)
+  IF OLD.type = 'income' THEN
+    UPDATE public.accounts
+    SET balance = balance - OLD.amount, updated_at = NOW()
+    WHERE id = OLD.account_id AND user_id = OLD.user_id;
+    GET DIAGNOSTICS v_updated_count = ROW_COUNT;
+    IF v_updated_count <> 1 THEN
+      RAISE EXCEPTION 'Cuenta origen anterior inválida o no pertenece al usuario (%)', OLD.account_id;
+    END IF;
+
+  ELSIF OLD.type = 'expense' THEN
+    UPDATE public.accounts
+    SET balance = balance + OLD.amount, updated_at = NOW()
+    WHERE id = OLD.account_id AND user_id = OLD.user_id;
+    GET DIAGNOSTICS v_updated_count = ROW_COUNT;
+    IF v_updated_count <> 1 THEN
+      RAISE EXCEPTION 'Cuenta origen anterior inválida o no pertenece al usuario (%)', OLD.account_id;
+    END IF;
+
+  ELSIF OLD.type = 'transfer' THEN
+    UPDATE public.accounts
+    SET balance = balance + OLD.amount, updated_at = NOW()
+    WHERE id = OLD.account_id AND user_id = OLD.user_id;
+    GET DIAGNOSTICS v_updated_count = ROW_COUNT;
+    IF v_updated_count <> 1 THEN
+      RAISE EXCEPTION 'Cuenta origen anterior inválida o no pertenece al usuario (%)', OLD.account_id;
+    END IF;
+
+    UPDATE public.accounts
+    SET balance = balance - OLD.amount, updated_at = NOW()
+    WHERE id = OLD.to_account_id AND user_id = OLD.user_id;
+    GET DIAGNOSTICS v_updated_count = ROW_COUNT;
+    IF v_updated_count <> 1 THEN
+      RAISE EXCEPTION 'Cuenta destino anterior inválida o no pertenece al usuario (%)', OLD.to_account_id;
+    END IF;
+  END IF;
+
+  -- 2. Aplicar nuevo efecto (NEW)
+  IF NEW.type = 'income' THEN
+    UPDATE public.accounts
+    SET balance = balance + NEW.amount, updated_at = NOW()
+    WHERE id = NEW.account_id AND user_id = NEW.user_id;
+    GET DIAGNOSTICS v_updated_count = ROW_COUNT;
+    IF v_updated_count <> 1 THEN
+      RAISE EXCEPTION 'Cuenta origen nueva inválida o no pertenece al usuario (%)', NEW.account_id;
+    END IF;
+
+  ELSIF NEW.type = 'expense' THEN
+    UPDATE public.accounts
+    SET balance = balance - NEW.amount, updated_at = NOW()
+    WHERE id = NEW.account_id AND user_id = NEW.user_id;
+    GET DIAGNOSTICS v_updated_count = ROW_COUNT;
+    IF v_updated_count <> 1 THEN
+      RAISE EXCEPTION 'Cuenta origen nueva inválida o no pertenece al usuario (%)', NEW.account_id;
+    END IF;
+
+  ELSIF NEW.type = 'transfer' THEN
+    UPDATE public.accounts
+    SET balance = balance - NEW.amount, updated_at = NOW()
+    WHERE id = NEW.account_id AND user_id = NEW.user_id;
+    GET DIAGNOSTICS v_updated_count = ROW_COUNT;
+    IF v_updated_count <> 1 THEN
+      RAISE EXCEPTION 'Cuenta origen nueva inválida o no pertenece al usuario (%)', NEW.account_id;
+    END IF;
+
+    UPDATE public.accounts
+    SET balance = balance + NEW.amount, updated_at = NOW()
+    WHERE id = NEW.to_account_id AND user_id = NEW.user_id;
+    GET DIAGNOSTICS v_updated_count = ROW_COUNT;
+    IF v_updated_count <> 1 THEN
+      RAISE EXCEPTION 'Cuenta destino nueva inválida o no pertenece al usuario (%)', NEW.to_account_id;
+    END IF;
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS on_transaction_update ON public.transactions;
+
+CREATE TRIGGER on_transaction_update
+  AFTER UPDATE ON public.transactions
+  FOR EACH ROW
+  WHEN (
+    OLD.amount IS DISTINCT FROM NEW.amount
+    OR OLD.type IS DISTINCT FROM NEW.type
+    OR OLD.account_id IS DISTINCT FROM NEW.account_id
+    OR OLD.to_account_id IS DISTINCT FROM NEW.to_account_id
+    OR OLD.user_id IS DISTINCT FROM NEW.user_id
+  )
+  EXECUTE FUNCTION public.update_account_balance_on_update();
+
+-- 6.3 AFTER DELETE
 CREATE OR REPLACE FUNCTION public.revert_account_balance_on_delete()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
 AS $$
+DECLARE
+  v_updated_count INTEGER;
 BEGIN
   IF OLD.type = 'income' THEN
-    UPDATE public.accounts SET balance = balance - OLD.amount, updated_at = NOW()
-    WHERE id = OLD.account_id;
+    UPDATE public.accounts
+    SET balance = balance - OLD.amount, updated_at = NOW()
+    WHERE id = OLD.account_id AND user_id = OLD.user_id;
+    GET DIAGNOSTICS v_updated_count = ROW_COUNT;
+    IF v_updated_count <> 1 THEN
+      RAISE EXCEPTION 'Cuenta origen inválida o no pertenece al usuario (%)', OLD.account_id;
+    END IF;
 
   ELSIF OLD.type = 'expense' THEN
-    UPDATE public.accounts SET balance = balance + OLD.amount, updated_at = NOW()
-    WHERE id = OLD.account_id;
+    UPDATE public.accounts
+    SET balance = balance + OLD.amount, updated_at = NOW()
+    WHERE id = OLD.account_id AND user_id = OLD.user_id;
+    GET DIAGNOSTICS v_updated_count = ROW_COUNT;
+    IF v_updated_count <> 1 THEN
+      RAISE EXCEPTION 'Cuenta origen inválida o no pertenece al usuario (%)', OLD.account_id;
+    END IF;
 
   ELSIF OLD.type = 'transfer' THEN
-    UPDATE public.accounts SET balance = balance + OLD.amount, updated_at = NOW()
-    WHERE id = OLD.account_id;
-    UPDATE public.accounts SET balance = balance - OLD.amount, updated_at = NOW()
-    WHERE id = OLD.to_account_id;
+    PERFORM id
+    FROM public.accounts
+    WHERE id = ANY(ARRAY[OLD.account_id, OLD.to_account_id])
+      AND user_id = OLD.user_id
+    ORDER BY id
+    FOR UPDATE;
+
+    UPDATE public.accounts
+    SET balance = balance + OLD.amount, updated_at = NOW()
+    WHERE id = OLD.account_id AND user_id = OLD.user_id;
+    GET DIAGNOSTICS v_updated_count = ROW_COUNT;
+    IF v_updated_count <> 1 THEN
+      RAISE EXCEPTION 'Cuenta origen inválida o no pertenece al usuario (%)', OLD.account_id;
+    END IF;
+
+    UPDATE public.accounts
+    SET balance = balance - OLD.amount, updated_at = NOW()
+    WHERE id = OLD.to_account_id AND user_id = OLD.user_id;
+    GET DIAGNOSTICS v_updated_count = ROW_COUNT;
+    IF v_updated_count <> 1 THEN
+      RAISE EXCEPTION 'Cuenta destino inválida o no pertenece al usuario (%)', OLD.to_account_id;
+    END IF;
   END IF;
 
   RETURN OLD;
@@ -252,16 +543,21 @@ CREATE TRIGGER on_transaction_delete
   EXECUTE FUNCTION public.revert_account_balance_on_delete();
 
 -- ============================================================
--- 8. TABLA: budgets (Presupuestos mensuales por categoría)
+-- 7. TABLA: budgets (Presupuestos mensuales por categoría de gasto)
 -- ============================================================
 CREATE TABLE IF NOT EXISTS public.budgets (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   category_id UUID NOT NULL REFERENCES public.categories(id) ON DELETE CASCADE,
-  amount_limit NUMERIC(15, 2) NOT NULL CHECK (amount_limit > 0),
-  month INTEGER NOT NULL CHECK (month BETWEEN 1 AND 12),
-  year INTEGER NOT NULL CHECK (year >= 2020),
-  created_at TIMESTAMPTZ DEFAULT NOW(),
+  amount_limit NUMERIC(15, 2) NOT NULL,
+  month INTEGER NOT NULL,
+  year INTEGER NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+  CONSTRAINT chk_budgets_limit
+    CHECK (amount_limit > 0 AND amount_limit <= 999999999.99),
+  CONSTRAINT chk_budgets_period
+    CHECK (month BETWEEN 1 AND 12 AND year BETWEEN 2000 AND 2100),
 
   -- Un presupuesto por categoría por mes/año
   UNIQUE (user_id, category_id, month, year)
@@ -269,61 +565,123 @@ CREATE TABLE IF NOT EXISTS public.budgets (
 
 ALTER TABLE public.budgets ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY "Usuarios ven sus presupuestos"
+DROP POLICY IF EXISTS "budgets_select_own" ON public.budgets;
+CREATE POLICY "budgets_select_own"
   ON public.budgets FOR SELECT
   USING (auth.uid() = user_id);
 
-CREATE POLICY "Usuarios crean sus presupuestos"
+DROP POLICY IF EXISTS "budgets_insert_own" ON public.budgets;
+CREATE POLICY "budgets_insert_own"
   ON public.budgets FOR INSERT
-  WITH CHECK (auth.uid() = user_id);
+  WITH CHECK (
+    auth.uid() = user_id
+    AND EXISTS (
+      SELECT 1 FROM public.categories c
+      WHERE c.id = category_id
+        AND c.type = 'expense'
+        AND (c.is_system = TRUE OR c.user_id = auth.uid())
+    )
+  );
 
-CREATE POLICY "Usuarios actualizan sus presupuestos"
+DROP POLICY IF EXISTS "budgets_update_own" ON public.budgets;
+CREATE POLICY "budgets_update_own"
   ON public.budgets FOR UPDATE
   USING (auth.uid() = user_id)
-  WITH CHECK (auth.uid() = user_id);
+  WITH CHECK (
+    auth.uid() = user_id
+    AND EXISTS (
+      SELECT 1 FROM public.categories c
+      WHERE c.id = category_id
+        AND c.type = 'expense'
+        AND (c.is_system = TRUE OR c.user_id = auth.uid())
+    )
+  );
 
-CREATE POLICY "Usuarios eliminan sus presupuestos"
+DROP POLICY IF EXISTS "budgets_delete_own" ON public.budgets;
+CREATE POLICY "budgets_delete_own"
   ON public.budgets FOR DELETE
   USING (auth.uid() = user_id);
 
 -- ============================================================
--- 9. TABLA: saving_goals (Metas de ahorro / Fondo de emergencia)
+-- 8. TABLA: saving_goals (Metas de ahorro / Fondo de emergencia)
 -- ============================================================
 CREATE TABLE IF NOT EXISTS public.saving_goals (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
-  target_amount NUMERIC(15, 2) NOT NULL CHECK (target_amount > 0),
-  current_amount NUMERIC(15, 2) DEFAULT 0.00,
+  target_amount NUMERIC(15, 2) NOT NULL,
+  current_amount NUMERIC(15, 2) NOT NULL DEFAULT 0.00,
   target_date DATE,
   icon TEXT DEFAULT '🎯',
   color TEXT DEFAULT '#10b981',
-  is_emergency_fund BOOLEAN DEFAULT FALSE,
-  created_at TIMESTAMPTZ DEFAULT NOW(),
-  updated_at TIMESTAMPTZ DEFAULT NOW()
+  is_emergency_fund BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+  CONSTRAINT chk_saving_goals_amounts
+    CHECK (
+      target_amount > 0
+      AND target_amount <= 999999999.99
+      AND current_amount >= 0
+      AND current_amount <= 999999999.99
+    )
 );
 
 ALTER TABLE public.saving_goals ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY "Usuarios ven sus metas"
+DROP POLICY IF EXISTS "saving_goals_select_own" ON public.saving_goals;
+CREATE POLICY "saving_goals_select_own"
   ON public.saving_goals FOR SELECT
   USING (auth.uid() = user_id);
 
-CREATE POLICY "Usuarios crean sus metas"
+DROP POLICY IF EXISTS "saving_goals_insert_own" ON public.saving_goals;
+CREATE POLICY "saving_goals_insert_own"
   ON public.saving_goals FOR INSERT
   WITH CHECK (auth.uid() = user_id);
 
-CREATE POLICY "Usuarios actualizan sus metas"
+DROP POLICY IF EXISTS "saving_goals_update_own" ON public.saving_goals;
+CREATE POLICY "saving_goals_update_own"
   ON public.saving_goals FOR UPDATE
   USING (auth.uid() = user_id)
   WITH CHECK (auth.uid() = user_id);
 
-CREATE POLICY "Usuarios eliminan sus metas"
+DROP POLICY IF EXISTS "saving_goals_delete_own" ON public.saving_goals;
+CREATE POLICY "saving_goals_delete_own"
   ON public.saving_goals FOR DELETE
   USING (auth.uid() = user_id);
 
 -- ============================================================
--- 10. CATEGORÍAS GLOBALES DEL SISTEMA (Seed Data)
+-- 9. ÍNDICES DE ALTO RENDIMIENTO
+-- ============================================================
+CREATE INDEX IF NOT EXISTS idx_transactions_user_date
+  ON public.transactions (user_id, transaction_date DESC, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_transactions_account
+  ON public.transactions (account_id);
+
+CREATE INDEX IF NOT EXISTS idx_transactions_to_account
+  ON public.transactions (to_account_id)
+  WHERE to_account_id IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_transactions_user_category
+  ON public.transactions (user_id, category_id)
+  WHERE category_id IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_budgets_user_period
+  ON public.budgets (user_id, year, month);
+
+CREATE INDEX IF NOT EXISTS idx_accounts_user
+  ON public.accounts (user_id, created_at ASC);
+
+CREATE INDEX IF NOT EXISTS idx_categories_user_type
+  ON public.categories (user_id, type)
+  WHERE is_system = FALSE;
+
+CREATE INDEX IF NOT EXISTS idx_saving_goals_user
+  ON public.saving_goals (user_id, is_emergency_fund DESC, created_at DESC);
+
+-- ============================================================
+-- 10. CATEGORÍAS GLOBALES DEL SISTEMA (Seed Idempotente)
 -- ============================================================
 INSERT INTO public.categories (name, type, icon, color, is_system) VALUES
   -- Ingresos
@@ -343,8 +701,8 @@ INSERT INTO public.categories (name, type, icon, color, is_system) VALUES
   ('Ropa', 'expense', '👕', '#14b8a6', TRUE),
   ('Suscripciones', 'expense', '📱', '#f43f5e', TRUE),
   ('Otros Gastos', 'expense', '📋', '#64748b', TRUE)
-ON CONFLICT DO NOTHING;
+ON CONFLICT (LOWER(name), type) WHERE is_system = TRUE DO NOTHING;
 
 -- ============================================================
--- ✅ Script completado
+-- ✅ Script Maestro completado
 -- ============================================================
