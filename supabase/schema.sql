@@ -17,7 +17,10 @@ CREATE TABLE IF NOT EXISTS public.profiles (
   avatar_url TEXT,
   preferred_currency TEXT NOT NULL DEFAULT 'USD',
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+  CONSTRAINT chk_profiles_preferred_currency
+    CHECK (char_length(preferred_currency) = 3 AND preferred_currency = UPPER(preferred_currency))
 );
 
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
@@ -89,6 +92,8 @@ CREATE TABLE IF NOT EXISTS public.accounts (
 
   CONSTRAINT chk_accounts_type
     CHECK (type IN ('cash', 'checking', 'savings', 'credit_card')),
+  CONSTRAINT chk_accounts_currency
+    CHECK (char_length(currency) = 3 AND currency = UPPER(currency)),
   CONSTRAINT chk_accounts_balance_limit
     CHECK (balance BETWEEN -999999999.99 AND 999999999.99)
 );
@@ -230,8 +235,13 @@ CREATE POLICY "transactions_insert_own"
         AND account_id <> to_account_id
         AND category_id IS NULL
         AND EXISTS (
-          SELECT 1 FROM public.accounts a
-          WHERE a.id = to_account_id AND a.user_id = auth.uid()
+          SELECT 1
+          FROM public.accounts a_from
+          JOIN public.accounts a_to ON a_to.id = to_account_id
+          WHERE a_from.id = account_id
+            AND a_from.user_id = auth.uid()
+            AND a_to.user_id = auth.uid()
+            AND a_from.currency = a_to.currency
         )
       )
       OR
@@ -266,8 +276,13 @@ CREATE POLICY "transactions_update_own"
         AND account_id <> to_account_id
         AND category_id IS NULL
         AND EXISTS (
-          SELECT 1 FROM public.accounts a
-          WHERE a.id = to_account_id AND a.user_id = auth.uid()
+          SELECT 1
+          FROM public.accounts a_from
+          JOIN public.accounts a_to ON a_to.id = to_account_id
+          WHERE a_from.id = account_id
+            AND a_from.user_id = auth.uid()
+            AND a_to.user_id = auth.uid()
+            AND a_from.currency = a_to.currency
         )
       )
       OR
@@ -307,6 +322,8 @@ SET search_path = public
 AS $$
 DECLARE
   v_updated_count INTEGER;
+  v_from_currency TEXT;
+  v_to_currency TEXT;
 BEGIN
   IF NEW.type = 'income' THEN
     UPDATE public.accounts
@@ -336,21 +353,33 @@ BEGIN
     ORDER BY id
     FOR UPDATE;
 
+    SELECT currency INTO v_from_currency
+    FROM public.accounts
+    WHERE id = NEW.account_id AND user_id = NEW.user_id;
+
+    SELECT currency INTO v_to_currency
+    FROM public.accounts
+    WHERE id = NEW.to_account_id AND user_id = NEW.user_id;
+
+    IF v_from_currency IS NULL THEN
+      RAISE EXCEPTION 'Cuenta origen inválida o no pertenece al usuario (%)', NEW.account_id;
+    END IF;
+
+    IF v_to_currency IS NULL THEN
+      RAISE EXCEPTION 'Cuenta destino inválida o no pertenece al usuario (%)', NEW.to_account_id;
+    END IF;
+
+    IF v_from_currency <> v_to_currency THEN
+      RAISE EXCEPTION 'No se permiten transferencias entre cuentas de distinta moneda (% vs %)', v_from_currency, v_to_currency;
+    END IF;
+
     UPDATE public.accounts
     SET balance = balance - NEW.amount, updated_at = NOW()
     WHERE id = NEW.account_id AND user_id = NEW.user_id;
-    GET DIAGNOSTICS v_updated_count = ROW_COUNT;
-    IF v_updated_count <> 1 THEN
-      RAISE EXCEPTION 'Cuenta origen inválida o no pertenece al usuario (%)', NEW.account_id;
-    END IF;
 
     UPDATE public.accounts
     SET balance = balance + NEW.amount, updated_at = NOW()
     WHERE id = NEW.to_account_id AND user_id = NEW.user_id;
-    GET DIAGNOSTICS v_updated_count = ROW_COUNT;
-    IF v_updated_count <> 1 THEN
-      RAISE EXCEPTION 'Cuenta destino inválida o no pertenece al usuario (%)', NEW.to_account_id;
-    END IF;
   END IF;
 
   RETURN NEW;
@@ -373,6 +402,8 @@ SET search_path = public
 AS $$
 DECLARE
   v_updated_count INTEGER;
+  v_from_currency TEXT;
+  v_to_currency TEXT;
 BEGIN
   IF OLD.user_id IS DISTINCT FROM NEW.user_id THEN
     RAISE EXCEPTION 'No se permite cambiar el propietario (user_id) de una transacción';
@@ -385,6 +416,28 @@ BEGIN
     AND user_id = NEW.user_id
   ORDER BY id
   FOR UPDATE;
+
+  IF NEW.type = 'transfer' THEN
+    SELECT currency INTO v_from_currency
+    FROM public.accounts
+    WHERE id = NEW.account_id AND user_id = NEW.user_id;
+
+    SELECT currency INTO v_to_currency
+    FROM public.accounts
+    WHERE id = NEW.to_account_id AND user_id = NEW.user_id;
+
+    IF v_from_currency IS NULL THEN
+      RAISE EXCEPTION 'Cuenta origen nueva inválida o no pertenece al usuario (%)', NEW.account_id;
+    END IF;
+
+    IF v_to_currency IS NULL THEN
+      RAISE EXCEPTION 'Cuenta destino nueva inválida o no pertenece al usuario (%)', NEW.to_account_id;
+    END IF;
+
+    IF v_from_currency <> v_to_currency THEN
+      RAISE EXCEPTION 'No se permiten transferencias entre cuentas de distinta moneda (% vs %)', v_from_currency, v_to_currency;
+    END IF;
+  END IF;
 
   -- 1. Revertir efecto anterior (OLD)
   IF OLD.type = 'income' THEN
@@ -550,17 +603,21 @@ CREATE TABLE IF NOT EXISTS public.budgets (
   user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   category_id UUID NOT NULL REFERENCES public.categories(id) ON DELETE CASCADE,
   amount_limit NUMERIC(15, 2) NOT NULL,
+  currency TEXT NOT NULL DEFAULT 'USD',
   month INTEGER NOT NULL,
   year INTEGER NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
   CONSTRAINT chk_budgets_limit
     CHECK (amount_limit > 0 AND amount_limit <= 999999999.99),
+  CONSTRAINT chk_budgets_currency
+    CHECK (char_length(currency) = 3 AND currency = UPPER(currency)),
   CONSTRAINT chk_budgets_period
     CHECK (month BETWEEN 1 AND 12 AND year BETWEEN 2000 AND 2100),
 
-  -- Un presupuesto por categoría por mes/año
-  UNIQUE (user_id, category_id, month, year)
+  -- Un presupuesto por categoría, mes/año y moneda
+  CONSTRAINT uq_budgets_user_category_period_currency
+    UNIQUE (user_id, category_id, month, year, currency)
 );
 
 ALTER TABLE public.budgets ENABLE ROW LEVEL SECURITY;
@@ -611,6 +668,7 @@ CREATE TABLE IF NOT EXISTS public.saving_goals (
   name TEXT NOT NULL,
   target_amount NUMERIC(15, 2) NOT NULL,
   current_amount NUMERIC(15, 2) NOT NULL DEFAULT 0.00,
+  currency TEXT NOT NULL DEFAULT 'USD',
   target_date DATE,
   icon TEXT DEFAULT '🎯',
   color TEXT DEFAULT '#10b981',
@@ -618,6 +676,8 @@ CREATE TABLE IF NOT EXISTS public.saving_goals (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
+  CONSTRAINT chk_saving_goals_currency
+    CHECK (char_length(currency) = 3 AND currency = UPPER(currency)),
   CONSTRAINT chk_saving_goals_amounts
     CHECK (
       target_amount > 0
@@ -649,6 +709,98 @@ DROP POLICY IF EXISTS "saving_goals_delete_own" ON public.saving_goals;
 CREATE POLICY "saving_goals_delete_own"
   ON public.saving_goals FOR DELETE
   USING (auth.uid() = user_id);
+
+-- ============================================================
+-- 8.1 RPCs ATÓMICAS Y DE AGREGACIÓN MULTIMONEDA
+-- ============================================================
+
+-- Aporte atómico a meta de ahorro (sin race condition y sin alterar target_date)
+CREATE OR REPLACE FUNCTION public.contribute_to_saving_goal(
+  p_goal_id UUID,
+  p_delta NUMERIC
+)
+RETURNS public.saving_goals
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = public
+AS $$
+DECLARE
+  v_delta NUMERIC(15, 2);
+  v_goal public.saving_goals;
+BEGIN
+  IF auth.uid() IS NULL THEN
+    RAISE EXCEPTION 'Usuario no autenticado';
+  END IF;
+
+  IF p_delta IS NULL OR p_delta = 0 THEN
+    RAISE EXCEPTION 'El monto del aporte debe ser distinto de cero';
+  END IF;
+
+  v_delta := ROUND(p_delta, 2);
+
+  UPDATE public.saving_goals
+  SET
+    current_amount = GREATEST(0.00, ROUND(current_amount + v_delta, 2)),
+    updated_at = NOW()
+  WHERE id = p_goal_id
+    AND user_id = auth.uid()
+  RETURNING * INTO v_goal;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Meta de ahorro no encontrada o sin permisos (%)', p_goal_id;
+  END IF;
+
+  RETURN v_goal;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.contribute_to_saving_goal(UUID, NUMERIC) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.contribute_to_saving_goal(UUID, NUMERIC) TO authenticated;
+
+-- Resumen exacto de transacciones por moneda (desacoplado de la paginación)
+CREATE OR REPLACE FUNCTION public.get_transactions_summary(
+  p_start_date DATE,
+  p_end_date DATE,
+  p_account_id UUID DEFAULT NULL,
+  p_type TEXT DEFAULT NULL
+)
+RETURNS TABLE (
+  currency TEXT,
+  total_income NUMERIC(15, 2),
+  total_expense NUMERIC(15, 2),
+  net_cash_flow NUMERIC(15, 2),
+  tx_count BIGINT
+)
+LANGUAGE sql
+SECURITY INVOKER
+STABLE
+SET search_path = public
+AS $$
+  SELECT
+    a.currency,
+    COALESCE(SUM(CASE WHEN t.type = 'income' THEN t.amount ELSE 0 END), 0)::NUMERIC(15, 2) AS total_income,
+    COALESCE(SUM(CASE WHEN t.type = 'expense' THEN t.amount ELSE 0 END), 0)::NUMERIC(15, 2) AS total_expense,
+    COALESCE(SUM(
+      CASE
+        WHEN t.type = 'income' THEN t.amount
+        WHEN t.type = 'expense' THEN -t.amount
+        ELSE 0
+      END
+    ), 0)::NUMERIC(15, 2) AS net_cash_flow,
+    COUNT(*)::BIGINT AS tx_count
+  FROM public.transactions t
+  JOIN public.accounts a ON a.id = t.account_id
+  WHERE t.user_id = auth.uid()
+    AND t.transaction_date >= p_start_date
+    AND t.transaction_date <= p_end_date
+    AND (p_account_id IS NULL OR t.account_id = p_account_id OR t.to_account_id = p_account_id)
+    AND (p_type IS NULL OR t.type = p_type)
+  GROUP BY a.currency
+  ORDER BY a.currency ASC;
+$$;
+
+REVOKE ALL ON FUNCTION public.get_transactions_summary(DATE, DATE, UUID, TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_transactions_summary(DATE, DATE, UUID, TEXT) TO authenticated;
 
 -- ============================================================
 -- 9. ÍNDICES DE ALTO RENDIMIENTO
