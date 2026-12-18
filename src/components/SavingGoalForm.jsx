@@ -1,4 +1,6 @@
 import { useState, useEffect } from 'react';
+import { useAuth } from '@/contexts/AuthContext';
+import { SUPPORTED_CURRENCIES } from '@/lib/currency';
 import { sanitizeText, validateAmount, validateDate } from '@/lib/validators';
 import { Toast } from '@/lib/alerts/alerts';
 
@@ -8,9 +10,11 @@ const GOAL_ICONS = ['🎯', '🛡️', '🏖️', '🚗', '🏡', '💻', '📚'
  * SavingGoalForm — Formulario para crear o editar una meta de ahorro.
  */
 export default function SavingGoalForm({ initialData, onSubmit, loading, onCancel }) {
+  const { preferredCurrency } = useAuth();
   const [name, setName] = useState('');
   const [targetAmount, setTargetAmount] = useState('');
   const [currentAmount, setCurrentAmount] = useState('0');
+  const [currency, setCurrency] = useState(initialData?.currency || preferredCurrency || 'USD');
   const [targetDate, setTargetDate] = useState('');
   const [icon, setIcon] = useState('🎯');
   const [color, setColor] = useState('#10b981');
@@ -20,14 +24,24 @@ export default function SavingGoalForm({ initialData, onSubmit, loading, onCance
   useEffect(() => {
     if (initialData) {
       setName(initialData.name || '');
-      setTargetAmount(initialData.target_amount || '');
-      setCurrentAmount(initialData.current_amount !== undefined ? initialData.current_amount : '0');
+      setTargetAmount(initialData.target_amount?.toString() || '');
+      setCurrentAmount(initialData.current_amount !== undefined ? String(initialData.current_amount) : '0');
+      setCurrency(initialData.currency || preferredCurrency || 'USD');
       setTargetDate(initialData.target_date || '');
       setIcon(initialData.icon || '🎯');
       setColor(initialData.color || '#10b981');
       setIsEmergencyFund(Boolean(initialData.is_emergency_fund));
+    } else {
+      setName('');
+      setTargetAmount('');
+      setCurrentAmount('0');
+      setCurrency(preferredCurrency || 'USD');
+      setTargetDate('');
+      setIcon('🎯');
+      setColor('#10b981');
+      setIsEmergencyFund(false);
     }
-  }, [initialData]);
+  }, [initialData, preferredCurrency]);
 
   function handleEmergencyToggle(checked) {
     setIsEmergencyFund(checked);
@@ -78,6 +92,7 @@ export default function SavingGoalForm({ initialData, onSubmit, loading, onCance
       name: nameVal.value,
       target_amount: tVal.value,
       current_amount: cVal.value,
+      currency,
       target_date: validDate,
       icon,
       color,
@@ -124,16 +139,35 @@ export default function SavingGoalForm({ initialData, onSubmit, loading, onCance
         />
       </div>
 
+      <div className="entity-form__field">
+        <label htmlFor="goal-currency" className="entity-form__label">
+          Moneda de la Meta
+        </label>
+        <select
+          id="goal-currency"
+          value={currency}
+          onChange={(e) => setCurrency(e.target.value)}
+          disabled={loading}
+          className="entity-form__select"
+        >
+          {SUPPORTED_CURRENCIES.map((cur) => (
+            <option key={cur.code} value={cur.code}>
+              {cur.code} — {cur.name}
+            </option>
+          ))}
+        </select>
+      </div>
+
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
         <div className="entity-form__field">
           <label htmlFor="goal-target" className="entity-form__label">
-            Objetivo Total ($)
+            Objetivo Total ({currency})
           </label>
           <input
             id="goal-target"
             type="number"
             step="0.01"
-            min="1"
+            min="0.01"
             placeholder="Ej: 3000.00"
             value={targetAmount}
             onChange={(e) => setTargetAmount(e.target.value)}
@@ -145,7 +179,7 @@ export default function SavingGoalForm({ initialData, onSubmit, loading, onCance
 
         <div className="entity-form__field">
           <label htmlFor="goal-current" className="entity-form__label">
-            Acumulado Inicial ($)
+            Acumulado Inicial ({currency})
           </label>
           <input
             id="goal-current"

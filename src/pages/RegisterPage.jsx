@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { Toast } from '@/lib/alerts/alerts';
+import { sanitizeText, validateEmail } from '@/lib/validators';
 import '@/styles/auth.css';
 
 /**
@@ -27,6 +28,20 @@ export default function RegisterPage() {
     e.preventDefault();
     setError(null);
 
+    const nameVal = sanitizeText(fullName, { maxLen: 80, fieldName: 'El nombre completo' });
+    if (!nameVal.isValid) {
+      setError(nameVal.error);
+      Toast.show(nameVal.error, { type: 'ios', status: 'error' });
+      return;
+    }
+
+    const emailVal = validateEmail(email);
+    if (!emailVal.isValid) {
+      setError(emailVal.error);
+      Toast.show(emailVal.error, { type: 'ios', status: 'error' });
+      return;
+    }
+
     // Validación: contraseñas coinciden
     if (password !== confirmPassword) {
       setError('Las contraseñas no coinciden.');
@@ -43,8 +58,8 @@ export default function RegisterPage() {
 
     setLoading(true);
 
-    const { data, error: authError } = await signUp(email, password, {
-      full_name: fullName.trim(),
+    const { data, error: authError } = await signUp(emailVal.value, password, {
+      full_name: nameVal.value,
     });
 
     setLoading(false);
@@ -52,9 +67,11 @@ export default function RegisterPage() {
     if (authError) {
       setError(authError.message);
       Toast.show(authError.message, { type: 'ios', status: 'error' });
-    } else {
+    } else if (!data?.session) {
       setSuccess(true);
       Toast.show('¡Cuenta creada exitosamente!', { type: 'ios', status: 'success' });
+    } else {
+      Toast.show('¡Bienvenido a Money Trees!', { type: 'ios', status: 'success' });
     }
   }
 

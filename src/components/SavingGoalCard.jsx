@@ -2,14 +2,8 @@ import { useState } from 'react';
 import ConfirmModal from '@/components/ConfirmModal';
 import Modal from '@/components/Modal';
 import { Toast } from '@/lib/alerts/alerts';
-
-function formatCurrency(val) {
-  return new Intl.NumberFormat('es', {
-    style: 'currency',
-    currency: 'USD',
-    minimumFractionDigits: 2,
-  }).format(val || 0);
-}
+import { DEFAULT_CURRENCY, formatCurrency, normalizeCurrency } from '@/lib/currency';
+import { validateAmount } from '@/lib/validators';
 
 /**
  * SavingGoalCard — Tarjeta visual de una meta de ahorro o hucha virtual.
@@ -22,6 +16,7 @@ export default function SavingGoalCard({ goal, onEdit, onDelete, onContribute })
 
   const current = Number(goal.current_amount || 0);
   const target = Number(goal.target_amount || 0);
+  const goalCurrency = normalizeCurrency(goal.currency, DEFAULT_CURRENCY);
   const percentage = target > 0 ? Math.min(100, Math.round((current / target) * 100)) : 0;
   const isCompleted = current >= target;
 
@@ -32,20 +27,23 @@ export default function SavingGoalCard({ goal, onEdit, onDelete, onContribute })
 
   async function handleContributeSubmit(e) {
     e.preventDefault();
-    const val = parseFloat(contribAmount);
-    if (isNaN(val) || val <= 0) {
-      Toast.show('Ingresa un monto válido para aportar', { type: 'ios', status: 'warning' });
+    const amountVal = validateAmount(contribAmount, { fieldName: 'El aporte' });
+    if (!amountVal.isValid) {
+      Toast.show(amountVal.error, { type: 'ios', status: 'warning' });
       return;
     }
 
     setContribLoading(true);
-    const { error } = await onContribute(goal.id, val);
+    const { error } = await onContribute(goal.id, amountVal.value);
     setContribLoading(false);
 
     if (error) {
       Toast.show(error.message, { type: 'ios', status: 'error' });
     } else {
-      Toast.show(`¡Aporte de ${formatCurrency(val)} registrado exitosamente!`, { type: 'ios', status: 'success' });
+      Toast.show(
+        `¡Aporte de ${formatCurrency(amountVal.value, goalCurrency, { showCode: true })} registrado exitosamente!`,
+        { type: 'ios', status: 'success' }
+      );
       setShowContributeModal(false);
       setContribAmount('');
     }
@@ -93,11 +91,11 @@ export default function SavingGoalCard({ goal, onEdit, onDelete, onContribute })
         <div className="goal-card__numbers">
           <div>
             <span className="goal-card__label">Acumulado</span>
-            <span className="goal-card__current">{formatCurrency(current)}</span>
+            <span className="goal-card__current">{formatCurrency(current, goalCurrency, { showCode: true })}</span>
           </div>
           <div style={{ textAlign: 'right' }}>
             <span className="goal-card__label">Objetivo</span>
-            <span className="goal-card__target">{formatCurrency(target)}</span>
+            <span className="goal-card__target">{formatCurrency(target, goalCurrency, { showCode: true })}</span>
           </div>
         </div>
 
@@ -116,7 +114,7 @@ export default function SavingGoalCard({ goal, onEdit, onDelete, onContribute })
             {isCompleted ? (
               <span style={{ color: '#10b981', fontWeight: 700 }}>🎉 ¡Meta Alcanzada!</span>
             ) : (
-              <span>Faltan {formatCurrency(Math.max(0, target - current))}</span>
+              <span>Faltan {formatCurrency(Math.max(0, target - current), goalCurrency, { showCode: true })}</span>
             )}
           </div>
         </div>
@@ -146,7 +144,7 @@ export default function SavingGoalCard({ goal, onEdit, onDelete, onContribute })
           </p>
 
           <div className="form-group">
-            <label htmlFor="contrib-val">Monto a Aportar ($)</label>
+            <label htmlFor="contrib-val">Monto a Aportar ({goalCurrency})</label>
             <input
               id="contrib-val"
               type="number"

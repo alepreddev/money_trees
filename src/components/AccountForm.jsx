@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { useAuth } from '@/contexts/AuthContext';
+import { SUPPORTED_CURRENCIES } from '@/lib/currency';
 import { sanitizeText, validateAmount } from '@/lib/validators';
 import { Toast } from '@/lib/alerts/alerts';
 
@@ -27,10 +29,11 @@ const AVAILABLE_ICONS = ['💵', '🏦', '🐷', '💳', '💰', '🪙', '💎',
  * - onCancel: Callback para cancelar
  */
 export default function AccountForm({ onSubmit, initialData = null, loading = false, onCancel }) {
+  const { preferredCurrency } = useAuth();
   const [name, setName] = useState(initialData?.name || '');
   const [type, setType] = useState(initialData?.type || 'checking');
   const [balance, setBalance] = useState(initialData?.balance?.toString() || '0');
-  const [currency, setCurrency] = useState(initialData?.currency || 'USD');
+  const [currency, setCurrency] = useState(initialData?.currency || preferredCurrency || 'USD');
   const [icon, setIcon] = useState(initialData?.icon || '🏦');
   const [color, setColor] = useState(initialData?.color || '#6366f1');
 
@@ -111,11 +114,11 @@ export default function AccountForm({ onSubmit, initialData = null, loading = fa
             className="entity-form__select entity-form__select--small"
             aria-label="Moneda"
           >
-            <option value="USD">USD</option>
-            <option value="EUR">EUR</option>
-            <option value="COP">COP</option>
-            <option value="MXN">MXN</option>
-            <option value="ARS">ARS</option>
+            {SUPPORTED_CURRENCIES.map((cur) => (
+              <option key={cur.code} value={cur.code}>
+                {cur.code}
+              </option>
+            ))}
           </select>
           <input
             id="account-balance"

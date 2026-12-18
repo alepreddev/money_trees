@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import ConfirmModal from '@/components/ConfirmModal';
 import { Toast } from '@/lib/alerts/alerts';
+import { formatCurrency } from '@/lib/currency';
+import { formatShortDate } from '@/lib/date';
 
 /**
  * TransactionCard — Tarjeta visual para un movimiento del flujo de caja.
@@ -13,23 +15,6 @@ export default function TransactionCard({ transaction, onDelete }) {
   const isTransfer = transaction.type === 'transfer';
 
   const amount = Number(transaction.amount);
-
-  function formatCurrency(val, currency = 'USD') {
-    return new Intl.NumberFormat('es', {
-      style: 'currency',
-      currency,
-      minimumFractionDigits: 2,
-    }).format(val);
-  }
-
-  function formatDate(dateStr) {
-    if (!dateStr) return '';
-    const date = new Date(dateStr + 'T00:00:00');
-    return new Intl.DateTimeFormat('es', {
-      day: 'numeric',
-      month: 'short',
-    }).format(date);
-  }
 
   function handleDeleteConfirm() {
     onDelete(transaction.id);
@@ -76,9 +61,9 @@ export default function TransactionCard({ transaction, onDelete }) {
         <div className="tx-card__right">
           <span className={`tx-card__amount tx-card__amount--${transaction.type}`}>
             {isIncome ? '+' : isExpense ? '-' : ''}
-            {formatCurrency(amount, accountCurrency)}
+            {formatCurrency(amount, accountCurrency, { showCode: true })}
           </span>
-          <span className="tx-card__date">{formatDate(transaction.transaction_date)}</span>
+          <span className="tx-card__date">{formatShortDate(transaction.transaction_date)}</span>
         </div>
 
         {onDelete && (

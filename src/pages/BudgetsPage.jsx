@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
+import { useAuth } from '@/contexts/AuthContext';
 import { useBudgets } from '@/hooks/useBudgets';
 import { useSavingGoals } from '@/hooks/useSavingGoals';
 import { useCategories } from '@/hooks/useCategories';
@@ -10,33 +11,25 @@ import SavingGoalCard from '@/components/SavingGoalCard';
 import SavingGoalForm from '@/components/SavingGoalForm';
 import Modal from '@/components/Modal';
 import { Toast } from '@/lib/alerts/alerts';
+import { DEFAULT_CURRENCY, formatCurrency } from '@/lib/currency';
+import { MONTH_NAMES } from '@/lib/date';
 import '@/styles/budgets.css';
 
-const MONTH_NAMES = [
-  'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
-  'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
-];
-
-function formatCurrency(val) {
-  return new Intl.NumberFormat('es', {
-    style: 'currency',
-    currency: 'USD',
-    minimumFractionDigits: 2,
-  }).format(val || 0);
-}
-
 /**
- * BudgetsPage — Vista de la Fase 5: Presupuestos Mensuales, Asistente 50/30/20 y Metas de Ahorro.
+ * BudgetsPage — Vista de Presupuestos Mensuales, Asistente 50/30/20 y Metas de Ahorro (multimoneda).
  */
 export default function BudgetsPage() {
+  const { preferredCurrency } = useAuth();
   const [activeTab, setActiveTab] = useState('budgets'); // 'budgets' | 'rule' | 'goals'
+  const [selectedCurrency, setSelectedCurrency] = useState(null);
 
   // Hooks de datos
   const {
     month,
     year,
     budgets,
-    totals,
+    currencies: budgetCurrencies,
+    totalsByCurrency,
     loading: budgetsLoading,
     upsertBudget,
     deleteBudget,
@@ -55,7 +48,27 @@ export default function BudgetsPage() {
   } = useSavingGoals();
 
   const { categories, loading: categoriesLoading } = useCategories();
-  const { summary } = useTransactions();
+  const { summaryByCurrency } = useTransactions();
+
+  const activeCurrency =
+    selectedCurrency && budgetCurrencies.includes(selectedCurrency)
+      ? selectedCurrency
+      : budgetCurrencies[0] || preferredCurrency || DEFAULT_CURRENCY;
+
+  const filteredBudgets = useMemo(
+    () =>
+      budgetCurrencies.length > 1
+        ? budgets.filter((b) => b.currency === activeCurrency)
+        : budgets,
+    [budgets, budgetCurrencies.length, activeCurrency]
+  );
+
+  const activeTotals = totalsByCurrency[activeCurrency] || {
+    currency: activeCurrency,
+    totalLimit: 0,
+    totalSpentInBudgets: 0,
+    percentage: 0,
+  };
 
   // Estados modales
   const [showBudgetModal, setShowBudgetModal] = useState(false);
@@ -179,6 +192,22 @@ export default function BudgetsPage() {
             </button>
           </div>
 
+          {/* Selector de moneda para presupuestos si existen en varias divisas */}
+          {budgetCurrencies.length > 1 && (
+            <div className="categories-filters" style={{ marginBottom: '1.25rem' }}>
+              {budgetCurrencies.map((cur) => (
+                <button
+                  key={cur}
+                  type="button"
+                  onClick={() => setSelectedCurrency(cur)}
+                  className={`filter-btn ${activeCurrency === cur ? 'filter-btn--active' : ''}`}
+                >
+                  💱 {cur}
+                </button>
+              ))}
+            </div>
+          )}
+
           {/* Tarjeta de Resumen Global del Mes */}
           <div
             className="budget-summary-banner"
@@ -193,18 +222,18 @@ export default function BudgetsPage() {
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
               <span style={{ fontWeight: 600, color: 'var(--color-text-secondary)', fontSize: '0.875rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                Consumo Total del Período
+                Consumo Total del Período ({activeCurrency})
               </span>
               <span style={{ fontWeight: 800, fontSize: '1.25rem', color: 'var(--color-text)' }}>
-                {formatCurrency(totals.totalSpentInBudgets)} / {formatCurrency(totals.totalLimit)}
+                {formatCurrency(activeTotals.totalSpentInBudgets, activeCurrency, { showCode: true })} / {formatCurrency(activeTotals.totalLimit, activeCurrency, { showCode: true })}
               </span>
             </div>
             <div className="budget-card__progress-bar" style={{ height: '12px' }}>
               <div
                 className="budget-card__progress-fill"
                 style={{
-                  width: `${Math.min(100, totals.percentage)}%`,
-                  backgroundColor: totals.percentage > 100 ? '#ef4444' : totals.percentage > 80 ? '#f59e0b' : '#10b981',
+                  width: `${Math.min(100, activeTotals.percentage)}%`,
+                  backgroundColor: activeTotals.percentage > 100 ? '#ef4444' : activeTotals.percentage > 80 ? '#f59e0b' : '#10b981',
                 }}
               />
             </div>
@@ -215,7 +244,7 @@ export default function BudgetsPage() {
             <div className="loading-state" style={{ padding: '3rem', textAlign: 'center', color: 'var(--color-text-secondary)' }}>
               Cargando presupuestos del mes...
             </div>
-          ) : budgets.length === 0 ? (
+          ) : filteredBudgets.length === 0 ? (
             <div className="empty-state" style={{ textAlign: 'center', padding: '4rem 1rem', background: 'var(--color-surface)', borderRadius: 'var(--radius-lg)', border: '1px dashed var(--color-border)' }}>
               <span style={{ fontSize: '3rem', display: 'block', marginBottom: '1rem' }}>📊</span>
               <h3 style={{ margin: '0 0 0.5rem 0', color: 'var(--color-text)' }}>Sin presupuestos definidos</h3>
@@ -234,7 +263,7 @@ export default function BudgetsPage() {
             </div>
           ) : (
             <div className="accounts-grid">
-              {budgets.map((b) => (
+              {filteredBudgets.map((b) => (
                 <BudgetCard
                   key={b.id}
                   budget={b}
@@ -253,8 +282,8 @@ export default function BudgetsPage() {
       {activeTab === 'rule' && (
         <section className="tab-pane">
           <Assistant503020
-            actualIncome={summary?.totalIncome || 0}
-            totalBudgetLimit={totals.totalLimit}
+            actualIncome={summaryByCurrency[activeCurrency]?.totalIncome || 0}
+            currency={activeCurrency}
           />
         </section>
       )}
@@ -315,6 +344,7 @@ export default function BudgetsPage() {
         <BudgetForm
           categories={categories}
           initialData={editingBudget}
+          defaultCurrency={activeCurrency}
           onSubmit={handleBudgetSubmit}
           loading={formLoading || categoriesLoading}
           onCancel={() => {

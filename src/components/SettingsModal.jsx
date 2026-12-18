@@ -2,6 +2,8 @@ import { useState } from 'react';
 import Modal from '@/components/Modal';
 import { Toast } from '@/lib/alerts/alerts';
 import { useTheme } from '@/contexts/ThemeContext';
+import { useAuth } from '@/contexts/AuthContext';
+import { SUPPORTED_CURRENCIES } from '@/lib/currency';
 
 /**
  * SettingsModal — Modal de configuración del usuario con barra lateral (sidebar).
@@ -13,7 +15,9 @@ import { useTheme } from '@/contexts/ThemeContext';
  */
 export default function SettingsModal({ isOpen, onClose, user, profile, onSignOut }) {
   const [activeTab, setActiveTab] = useState('account');
+  const [savingCurrency, setSavingCurrency] = useState(false);
   const { mode, setMode, accent, setAccent } = useTheme();
+  const { preferredCurrency, updateProfile } = useAuth();
 
   // Determinar nombre, email y avatar del usuario logueado
   const avatarUrl = profile?.avatar_url || user?.user_metadata?.avatar_url || user?.user_metadata?.picture || null;
@@ -29,6 +33,19 @@ export default function SettingsModal({ isOpen, onClose, user, profile, onSignOu
   function handleAccentChange(newAccent, name) {
     setAccent(newAccent);
     Toast.show(`Tema ${name} aplicado`, { type: 'ios', status: 'success' });
+  }
+
+  async function handleCurrencyChange(e) {
+    const newCurrency = e.target.value;
+    setSavingCurrency(true);
+    const { error } = await updateProfile({ preferred_currency: newCurrency });
+    setSavingCurrency(false);
+
+    if (error) {
+      Toast.show(error.message || 'Error al actualizar la moneda principal', { type: 'ios', status: 'error' });
+    } else {
+      Toast.show(`Moneda principal actualizada a ${newCurrency}`, { type: 'ios', status: 'success' });
+    }
   }
 
   function handleSignOutClick() {
@@ -67,6 +84,25 @@ export default function SettingsModal({ isOpen, onClose, user, profile, onSignOu
             </span>
           </div>
 
+          <div className="settings-info-row">
+            <label htmlFor="settings-preferred-currency" className="settings-info-label">
+              Moneda principal por defecto
+            </label>
+            <select
+              id="settings-preferred-currency"
+              value={preferredCurrency}
+              onChange={handleCurrencyChange}
+              disabled={savingCurrency}
+              className="entity-form__select entity-form__select--small"
+              style={{ maxWidth: '180px' }}
+            >
+              {SUPPORTED_CURRENCIES.map((cur) => (
+                <option key={cur.code} value={cur.code}>
+                  {cur.code} — {cur.symbol}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
       </div>
     );

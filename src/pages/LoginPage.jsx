@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { Toast } from '@/lib/alerts/alerts';
+import { validateEmail } from '@/lib/validators';
 import '@/styles/auth.css';
 
 /**
@@ -20,9 +21,17 @@ export default function LoginPage() {
   async function handleSubmit(e) {
     e.preventDefault();
     setError(null);
+
+    const emailVal = validateEmail(email);
+    if (!emailVal.isValid) {
+      setError(emailVal.error);
+      Toast.show(emailVal.error, { type: 'ios', status: 'error' });
+      return;
+    }
+
     setLoading(true);
 
-    const { error: authError } = await signIn(email, password);
+    const { error: authError } = await signIn(emailVal.value, password);
 
     if (authError) {
       setError(authError.message);

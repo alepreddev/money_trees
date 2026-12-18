@@ -1,26 +1,47 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
+import { useAuth } from '@/contexts/AuthContext';
+import { SUPPORTED_CURRENCIES } from '@/lib/currency';
 import { validateAmount } from '@/lib/validators';
 import { Toast } from '@/lib/alerts/alerts';
 
 /**
- * BudgetForm — Formulario para configurar el techo de gasto de una categoría en un mes.
+ * BudgetForm — Formulario para configurar el techo de gasto de una categoría en un mes y moneda.
  */
-export default function BudgetForm({ categories = [], initialData, onSubmit, loading, onCancel }) {
+export default function BudgetForm({
+  categories = [],
+  initialData,
+  defaultCurrency,
+  onSubmit,
+  loading,
+  onCancel,
+}) {
+  const { preferredCurrency } = useAuth();
+  const resolvedDefaultCurrency = defaultCurrency || preferredCurrency || 'USD';
+
   const [categoryId, setCategoryId] = useState('');
   const [amountLimit, setAmountLimit] = useState('');
+  const [currency, setCurrency] = useState(initialData?.currency || resolvedDefaultCurrency);
   const [error, setError] = useState(null);
 
-  // Filtrar solo categorías de gasto ('expense')
-  const expenseCategories = categories.filter((c) => c.type === 'expense');
+  // Filtrar solo categorías de gasto ('expense') con referencia estable
+  const expenseCategories = useMemo(
+    () => categories.filter((c) => c.type === 'expense'),
+    [categories]
+  );
 
   useEffect(() => {
     if (initialData) {
       setCategoryId(initialData.category_id || '');
-      setAmountLimit(initialData.amount_limit || '');
-    } else if (expenseCategories.length > 0 && !categoryId) {
-      setCategoryId(expenseCategories[0].id);
+      setAmountLimit(initialData.amount_limit?.toString() || '');
+      setCurrency(initialData.currency || resolvedDefaultCurrency);
+    } else {
+      setAmountLimit('');
+      setCurrency(resolvedDefaultCurrency);
+      if (expenseCategories.length > 0) {
+        setCategoryId((prev) => prev || expenseCategories[0].id);
+      }
     }
-  }, [initialData, expenseCategories]);
+  }, [initialData, expenseCategories, resolvedDefaultCurrency]);
 
   function handleSubmit(e) {
     e.preventDefault();
@@ -43,6 +64,7 @@ export default function BudgetForm({ categories = [], initialData, onSubmit, loa
     onSubmit({
       category_id: categoryId,
       amount_limit: amountVal.value,
+      currency,
     });
   }
 
@@ -82,20 +104,35 @@ export default function BudgetForm({ categories = [], initialData, onSubmit, loa
 
       <div className="entity-form__field">
         <label htmlFor="budget-limit" className="entity-form__label">
-          Límite o Techo de Gasto Mensual ($)
+          Límite o Techo de Gasto Mensual ({currency})
         </label>
-        <input
-          id="budget-limit"
-          type="number"
-          step="0.01"
-          min="1"
-          placeholder="Ej: 350.00"
-          value={amountLimit}
-          onChange={(e) => setAmountLimit(e.target.value)}
-          disabled={loading}
-          className="entity-form__input"
-          required
-        />
+        <div className="entity-form__input-group">
+          <select
+            value={currency}
+            onChange={(e) => setCurrency(e.target.value)}
+            disabled={!!initialData || loading}
+            className="entity-form__select entity-form__select--small"
+            aria-label="Moneda del presupuesto"
+          >
+            {SUPPORTED_CURRENCIES.map((cur) => (
+              <option key={cur.code} value={cur.code}>
+                {cur.code}
+              </option>
+            ))}
+          </select>
+          <input
+            id="budget-limit"
+            type="number"
+            step="0.01"
+            min="0.01"
+            placeholder="Ej: 350.00"
+            value={amountLimit}
+            onChange={(e) => setAmountLimit(e.target.value)}
+            disabled={loading}
+            className="entity-form__input"
+            required
+          />
+        </div>
       </div>
 
       <div className="entity-form__actions">

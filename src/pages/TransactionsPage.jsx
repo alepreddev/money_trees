@@ -1,44 +1,28 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useAuth } from '@/contexts/AuthContext';
 import { useTransactions } from '@/hooks/useTransactions';
 import { useAccounts } from '@/hooks/useAccounts';
 import TransactionCard from '@/components/TransactionCard';
 import TransactionForm from '@/components/TransactionForm';
 import Modal from '@/components/Modal';
 import { Toast } from '@/lib/alerts/alerts';
+import { DEFAULT_CURRENCY, formatCurrency } from '@/lib/currency';
+import { getMonthName } from '@/lib/date';
 import '@/styles/transactions.css';
 
 /**
- * Formatea moneda para el resumen
- */
-function formatCurrency(amount) {
-  return new Intl.NumberFormat('es', {
-    style: 'currency',
-    currency: 'USD',
-    minimumFractionDigits: 2,
-  }).format(amount);
-}
-
-/**
- * Nombre del mes en español
- */
-function getMonthName(monthNumber) {
-  const date = new Date(2000, monthNumber - 1, 1);
-  return new Intl.DateTimeFormat('es', { month: 'long' }).format(date);
-}
-
-/**
- * TransactionsPage — Página de historial y gestión de flujo de caja.
+ * TransactionsPage — Página de historial y gestión de flujo de caja (multimoneda).
  */
 export default function TransactionsPage() {
-  const navigate = useNavigate();
+  const { preferredCurrency } = useAuth();
   const {
     transactions,
     loading,
     error,
     filters,
     setFilters,
-    summary,
+    summaryByCurrency,
+    summaryCurrencies,
     hasMore,
     loadMore,
     createTransaction,
@@ -49,9 +33,23 @@ export default function TransactionsPage() {
   } = useTransactions();
 
   const { accounts } = useAccounts();
+  const [selectedCurrency, setSelectedCurrency] = useState(null);
   const [showModal, setShowModal] = useState(false);
   const [formLoading, setFormLoading] = useState(false);
   const [formError, setFormError] = useState(null);
+
+  const activeCurrency =
+    selectedCurrency && summaryCurrencies.includes(selectedCurrency)
+      ? selectedCurrency
+      : summaryCurrencies[0] || preferredCurrency || DEFAULT_CURRENCY;
+
+  const activeSummary = summaryByCurrency[activeCurrency] || {
+    currency: activeCurrency,
+    totalIncome: 0,
+    totalExpense: 0,
+    netCashFlow: 0,
+    txCount: 0,
+  };
 
   // Handler para crear desde el modal modal
   async function handleCreate(data) {
@@ -108,24 +106,40 @@ export default function TransactionsPage() {
         </button>
       </div>
 
-      {/* Resumen financiero del periodo */}
+      {/* Selector de moneda para el resumen si el periodo tiene movimientos en varias divisas */}
+      {summaryCurrencies.length > 1 && (
+        <div className="categories-filters" style={{ marginBottom: '1rem' }}>
+          {summaryCurrencies.map((cur) => (
+            <button
+              key={cur}
+              type="button"
+              onClick={() => setSelectedCurrency(cur)}
+              className={`filter-btn ${activeCurrency === cur ? 'filter-btn--active' : ''}`}
+            >
+              💱 {cur}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Resumen financiero exacto del periodo (calculado por RPC en DB) */}
       <section className="dashboard-metrics">
         <article className="metric-card">
-          <span className="metric-card__label">Ingresos</span>
+          <span className="metric-card__label">Ingresos ({activeCurrency})</span>
           <span className="metric-card__value metric-card__value--income">
-            +{formatCurrency(summary.totalIncome)}
+            +{formatCurrency(activeSummary.totalIncome, activeCurrency, { showCode: true })}
           </span>
         </article>
         <article className="metric-card">
-          <span className="metric-card__label">Gastos</span>
+          <span className="metric-card__label">Gastos ({activeCurrency})</span>
           <span className="metric-card__value metric-card__value--expense">
-            -{formatCurrency(summary.totalExpense)}
+            -{formatCurrency(activeSummary.totalExpense, activeCurrency, { showCode: true })}
           </span>
         </article>
         <article className="metric-card">
-          <span className="metric-card__label">Flujo Neto</span>
-          <span className={`metric-card__value ${summary.netCashFlow >= 0 ? 'metric-card__value--income' : 'metric-card__value--expense'}`}>
-            {summary.netCashFlow >= 0 ? '+' : ''}{formatCurrency(summary.netCashFlow)}
+          <span className="metric-card__label">Flujo Neto ({activeCurrency})</span>
+          <span className={`metric-card__value ${activeSummary.netCashFlow >= 0 ? 'metric-card__value--income' : 'metric-card__value--expense'}`}>
+            {activeSummary.netCashFlow >= 0 ? '+' : ''}{formatCurrency(activeSummary.netCashFlow, activeCurrency, { showCode: true })}
           </span>
         </article>
       </section>

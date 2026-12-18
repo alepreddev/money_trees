@@ -1,6 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useAccounts } from '@/hooks/useAccounts';
 import { useCategories } from '@/hooks/useCategories';
+import { DEFAULT_CURRENCY, getCurrencySymbol, normalizeCurrency } from '@/lib/currency';
+import { getLocalDateISO } from '@/lib/date';
 import { validateAmount, sanitizeText, validateDate, validateTransfer } from '@/lib/validators';
 import { Toast } from '@/lib/alerts/alerts';
 
@@ -28,11 +30,29 @@ export default function TransactionForm({ onSubmit, loading = false, onCancel, d
   const [categoryId, setCategoryId] = useState('');
   const [description, setDescription] = useState('');
   const [transactionDate, setTransactionDate] = useState(
-    new Date().toISOString().split('T')[0]
+    () => getLocalDateISO()
   );
 
   // Categorías según el tipo seleccionado
   const availableCategories = type === 'income' ? incomeCategories : expenseCategories;
+
+  const selectedAccount = useMemo(
+    () => accounts.find((a) => a.id === accountId) || null,
+    [accounts, accountId]
+  );
+
+  const selectedCurrency = normalizeCurrency(selectedAccount?.currency, DEFAULT_CURRENCY);
+
+  // Cuentas destino: excluir origen y exigir misma moneda para evitar corrupción 1:1
+  const destinationAccounts = useMemo(
+    () =>
+      accounts.filter(
+        (a) =>
+          a.id !== accountId &&
+          normalizeCurrency(a.currency, DEFAULT_CURRENCY) === selectedCurrency
+      ),
+    [accounts, accountId, selectedCurrency]
+  );
 
   // Pre-seleccionar primera cuenta disponible
   useEffect(() => {
@@ -46,6 +66,13 @@ export default function TransactionForm({ onSubmit, loading = false, onCancel, d
     setCategoryId('');
     setToAccountId('');
   }, [type]);
+
+  // Limpiar cuenta destino si cambia la cuenta origen y ya no coincide moneda
+  useEffect(() => {
+    if (toAccountId && !destinationAccounts.some((a) => a.id === toAccountId)) {
+      setToAccountId('');
+    }
+  }, [destinationAccounts, toAccountId]);
 
   function handleSubmit(e) {
     e.preventDefault();
@@ -63,7 +90,13 @@ export default function TransactionForm({ onSubmit, loading = false, onCancel, d
     }
 
     if (type === 'transfer') {
-      const transferVal = validateTransfer(accountId, toAccountId);
+      const toAccount = accounts.find((a) => a.id === toAccountId);
+      const transferVal = validateTransfer(
+        accountId,
+        toAccountId,
+        selectedAccount?.currency,
+        toAccount?.currency
+      );
       if (!transferVal.isValid) {
         Toast.show(transferVal.error, { type: 'ios', status: 'error' });
         return;
@@ -108,9 +141,6 @@ export default function TransactionForm({ onSubmit, loading = false, onCancel, d
     setToAccountId('');
   }
 
-  // Cuentas destino (excluir la cuenta origen)
-  const destinationAccounts = accounts.filter((a) => a.id !== accountId);
-
   return (
     <form onSubmit={handleSubmit} className="transaction-form">
       {/* === Tipo de transacción === */}
@@ -143,9 +173,11 @@ export default function TransactionForm({ onSubmit, loading = false, onCancel, d
 
       {/* === Monto === */}
       <div className="tx-amount-field">
-        <label htmlFor="tx-amount" className="entity-form__label">Monto</label>
+        <label htmlFor="tx-amount" className="entity-form__label">
+          Monto ({selectedCurrency})
+        </label>
         <div className="tx-amount-input">
-          <span className="tx-amount-input__symbol">$</span>
+          <span className="tx-amount-input__symbol">{getCurrencySymbol(selectedCurrency)}</span>
           <input
             id="tx-amount"
             type="number"
@@ -176,7 +208,7 @@ export default function TransactionForm({ onSubmit, loading = false, onCancel, d
           <option value="">Selecciona una cuenta</option>
           {accounts.map((acc) => (
             <option key={acc.id} value={acc.id}>
-              {acc.icon} {acc.name}
+              {acc.icon} {acc.name} ({acc.currency || 'USD'})
             </option>
           ))}
         </select>
@@ -198,10 +230,15 @@ export default function TransactionForm({ onSubmit, loading = false, onCancel, d
             <option value="">Selecciona cuenta destino</option>
             {destinationAccounts.map((acc) => (
               <option key={acc.id} value={acc.id}>
-                {acc.icon} {acc.name}
+                {acc.icon} {acc.name} ({acc.currency || 'USD'})
               </option>
             ))}
           </select>
+          {selectedAccount && destinationAccounts.length === 0 && (
+            <p className="entity-form__hint" style={{ color: 'var(--color-expense)' }}>
+              No tienes otra cuenta en {selectedCurrency}. Las transferencias solo están permitidas entre cuentas de la misma moneda.
+            </p>
+          )}
           {accountId === toAccountId && toAccountId && (
             <p className="entity-form__hint" style={{ color: 'var(--color-expense)' }}>
               La cuenta destino debe ser diferente a la origen.

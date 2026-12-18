@@ -1,17 +1,7 @@
 import { useState } from 'react';
 import ConfirmModal from '@/components/ConfirmModal';
 import { Toast } from '@/lib/alerts/alerts';
-
-/**
- * Formatea moneda en USD (o moneda genérica)
- */
-function formatCurrency(amount) {
-  return new Intl.NumberFormat('es', {
-    style: 'currency',
-    currency: 'USD',
-    minimumFractionDigits: 2,
-  }).format(amount);
-}
+import { formatCurrency } from '@/lib/currency';
 
 /**
  * BudgetCard — Tarjeta visual del estado de un presupuesto mensual por categoría.
@@ -74,12 +64,12 @@ export default function BudgetCard({ budget, onEdit, onDelete }) {
           <div className="budget-card__spent">
             <span className="budget-card__label">Gastado</span>
             <span className={`budget-card__val ${isOverBudget ? 'text-danger' : ''}`}>
-              {formatCurrency(spent)}
+              {formatCurrency(spent, budget.currency, { showCode: true })}
             </span>
           </div>
           <div className="budget-card__limit">
             <span className="budget-card__label">Límite Mensual</span>
-            <span className="budget-card__val">{formatCurrency(limit)}</span>
+            <span className="budget-card__val">{formatCurrency(limit, budget.currency, { showCode: true })}</span>
           </div>
         </div>
 

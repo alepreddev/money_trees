@@ -1,35 +1,43 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useDashboard } from '@/hooks/useDashboard';
+import { DEFAULT_CURRENCY, formatCurrency, normalizeCurrency } from '@/lib/currency';
 import '@/styles/dashboard.css';
 
 /**
- * DashboardPage — Vista Principal Consolidada (Fase 6).
+ * DashboardPage — Vista Principal Consolidada Multimoneda.
  * Presenta métricas clave, evolución mensual, distribución de gastos por categoría,
  * cuentas principales, metas de ahorro y últimos movimientos.
  */
 export default function DashboardPage() {
-  const { profile } = useAuth();
+  const { profile, preferredCurrency } = useAuth();
+  const {
+    currencies,
+    getMetricsForCurrency,
+    recentTransactions,
+    savingGoalsProgress,
+    loading,
+  } = useDashboard();
+
+  const [selectedCurrency, setSelectedCurrency] = useState(null);
+  const activeCurrency =
+    selectedCurrency && currencies.includes(selectedCurrency)
+      ? selectedCurrency
+      : currencies[0] || preferredCurrency || DEFAULT_CURRENCY;
+
   const {
     netWorth,
     monthSummary,
     expensesByCategory,
     monthlyTrend,
-    recentTransactions,
     topAccounts,
-    savingGoalsProgress,
     budgetHealth,
-    loading
-  } = useDashboard();
+  } = useMemo(
+    () => getMetricsForCurrency(activeCurrency),
+    [getMetricsForCurrency, activeCurrency]
+  );
 
-  const formatCurrency = (val) => {
-    return new Intl.NumberFormat('es-CO', {
-      style: 'currency',
-      currency: 'COP',
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 0
-    }).format(Number(val || 0));
-  };
+  const fmt = (val, cur = activeCurrency) => formatCurrency(val, cur, { showCode: true });
 
   // Encontrar el valor máximo para el gráfico de barras (para calcular porcentajes de altura)
   const maxTrendAmount = useMemo(() => {
@@ -81,45 +89,61 @@ export default function DashboardPage() {
         </div>
       ) : (
         <>
+          {/* Selector de Moneda (solo visible si el usuario opera en más de una divisa) */}
+          {currencies.length > 1 && (
+            <div className="categories-filters" style={{ marginBottom: '1.25rem' }}>
+              {currencies.map((cur) => (
+                <button
+                  key={cur}
+                  type="button"
+                  onClick={() => setSelectedCurrency(cur)}
+                  className={`filter-btn ${activeCurrency === cur ? 'filter-btn--active' : ''}`}
+                >
+                  💱 {cur}
+                </button>
+              ))}
+            </div>
+          )}
+
           {/* Tarjetas de Métricas Clave (4 Columnas en Desktop) */}
           <section className="dashboard-metrics">
             <article className="metric-card">
-              <span className="metric-card__label">Patrimonio Neto</span>
+              <span className="metric-card__label">Patrimonio Neto ({activeCurrency})</span>
               <span className="metric-card__value" style={{ color: netWorth.netWorth >= 0 ? 'var(--color-primary)' : 'var(--color-expense)' }}>
-                {formatCurrency(netWorth.netWorth)}
+                {fmt(netWorth.netWorth)}
               </span>
               <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
-                Activos: {formatCurrency(netWorth.assets)} | Deudas: {formatCurrency(netWorth.debts)}
+                Activos: {fmt(netWorth.assets)} | Deudas: {fmt(netWorth.debts)}
               </span>
             </article>
 
             <article className="metric-card">
               <span className="metric-card__label">Ingresos del Mes</span>
               <span className="metric-card__value metric-card__value--income">
-                {formatCurrency(monthSummary.totalIncome)}
+                {fmt(monthSummary.totalIncome)}
               </span>
               <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
-                Mes en curso
+                Mes en curso ({activeCurrency})
               </span>
             </article>
 
             <article className="metric-card">
               <span className="metric-card__label">Gastos del Mes</span>
               <span className="metric-card__value metric-card__value--expense">
-                {formatCurrency(monthSummary.totalExpense)}
+                {fmt(monthSummary.totalExpense)}
               </span>
               <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
-                Mes en curso
+                Mes en curso ({activeCurrency})
               </span>
             </article>
 
             <article className="metric-card">
               <span className="metric-card__label">Flujo de Caja Neto</span>
               <span className="metric-card__value" style={{ color: monthSummary.netCashFlow >= 0 ? 'var(--color-income)' : 'var(--color-expense)' }}>
-                {monthSummary.netCashFlow > 0 ? '+' : ''}{formatCurrency(monthSummary.netCashFlow)}
+                {monthSummary.netCashFlow > 0 ? '+' : ''}{fmt(monthSummary.netCashFlow)}
               </span>
               <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
-                Ingresos - Gastos
+                Ingresos - Gastos ({activeCurrency})
               </span>
             </article>
           </section>
@@ -128,14 +152,14 @@ export default function DashboardPage() {
           <div className="dashboard-grid-2col" style={{ marginBottom: '2rem' }}>
             {/* Gráfico de Barras: Evolución 6 Meses */}
             <div className="chart-card">
-              <h3 className="chart-card__title">Evolución: Ingresos vs Gastos (6 Meses)</h3>
+              <h3 className="chart-card__title">Evolución: Ingresos vs Gastos ({activeCurrency})</h3>
               <div className="bar-chart__bars">
                 {monthlyTrend.map((m, idx) => {
                   const incHeight = Math.max((m.income / maxTrendAmount) * 100, m.income > 0 ? 5 : 0);
                   const expHeight = Math.max((m.expense / maxTrendAmount) * 100, m.expense > 0 ? 5 : 0);
                   return (
                     <div key={idx} className="bar-chart__column">
-                      <div className="bar-chart__bar-group" title={`Ingresos: ${formatCurrency(m.income)} | Gastos: ${formatCurrency(m.expense)}`}>
+                      <div className="bar-chart__bar-group" title={`Ingresos: ${fmt(m.income)} | Gastos: ${fmt(m.expense)}`}>
                         <div
                           className="bar-chart__bar bar-chart__bar--income"
                           style={{ height: `${incHeight}%` }}
@@ -207,7 +231,7 @@ export default function DashboardPage() {
                       </span>
                       <span className="account-mini-item__name">{acc.name}</span>
                       <span className="account-mini-item__balance">
-                        {formatCurrency(acc.balance)}
+                        {fmt(acc.balance, normalizeCurrency(acc.currency, activeCurrency))}
                       </span>
                     </div>
                   ))}
@@ -222,7 +246,7 @@ export default function DashboardPage() {
                 <div className="budget-health__stat">
                   <span className="budget-health__label">Consumido vs Techo Total</span>
                   <span className="budget-health__value">
-                    {formatCurrency(budgetHealth.totalSpent)} / {formatCurrency(budgetHealth.totalLimit)}
+                    {fmt(budgetHealth.totalSpent)} / {fmt(budgetHealth.totalLimit)}
                   </span>
                 </div>
                 <div className="budget-health__bar">
@@ -302,7 +326,7 @@ export default function DashboardPage() {
                       className={`recent-tx-item__amount recent-tx-item__amount--${tx.type}`}
                     >
                       {tx.type === 'income' ? '+' : tx.type === 'expense' ? '-' : ''}
-                      {formatCurrency(tx.amount)}
+                      {fmt(tx.amount, normalizeCurrency(tx.account?.currency, preferredCurrency))}
                     </span>
                   </div>
                 ))}

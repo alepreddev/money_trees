@@ -1,17 +1,11 @@
 import { useState } from 'react';
-
-function formatCurrency(val) {
-  return new Intl.NumberFormat('es', {
-    style: 'currency',
-    currency: 'USD',
-    minimumFractionDigits: 2,
-  }).format(val || 0);
-}
+import { DEFAULT_CURRENCY, formatCurrency, getCurrencySymbol, normalizeCurrency } from '@/lib/currency';
 
 /**
  * Assistant503020 — Asistente Inteligente de Distribución Financiera (Regla 50/30/20).
  */
-export default function Assistant503020({ actualIncome = 0 }) {
+export default function Assistant503020({ actualIncome = 0, currency = DEFAULT_CURRENCY }) {
+  const activeCurrency = normalizeCurrency(currency, DEFAULT_CURRENCY);
   const [income, setIncome] = useState(actualIncome > 0 ? actualIncome : 2500);
 
   const parsedIncome = Number(income) || 0;
@@ -31,9 +25,9 @@ export default function Assistant503020({ actualIncome = 0 }) {
         </div>
 
         <div className="assistant-503020__input-box">
-          <label htmlFor="expected-income">Ingreso Mensual Esperado ($)</label>
+          <label htmlFor="expected-income">Ingreso Mensual Esperado ({activeCurrency})</label>
           <div className="input-with-symbol">
-            <span>$</span>
+            <span>{getCurrencySymbol(activeCurrency)}</span>
             <input
               id="expected-income"
               type="number"
@@ -60,7 +54,7 @@ export default function Assistant503020({ actualIncome = 0 }) {
                 fontWeight: 600,
               }}
             >
-              ⚡ Usar ingresos reales ({formatCurrency(actualIncome)})
+              ⚡ Usar ingresos reales ({formatCurrency(actualIncome, activeCurrency, { showCode: true })})
             </button>
           )}
         </div>
@@ -74,7 +68,7 @@ export default function Assistant503020({ actualIncome = 0 }) {
             <div className="rule-bucket__tag">50% Máximo</div>
           </div>
           <h4>Necesidades Básicas</h4>
-          <p className="rule-bucket__amount">{formatCurrency(needsLimit)}</p>
+          <p className="rule-bucket__amount">{formatCurrency(needsLimit, activeCurrency, { showCode: true })}</p>
           <p className="rule-bucket__desc">
             Gastos indispensables para vivir: Vivienda, Alimentación, Salud, Servicios básicos y Transporte.
           </p>
@@ -87,7 +81,7 @@ export default function Assistant503020({ actualIncome = 0 }) {
             <div className="rule-bucket__tag">30% Flexible</div>
           </div>
           <h4>Estilo de Vida y Deseos</h4>
-          <p className="rule-bucket__amount">{formatCurrency(wantsLimit)}</p>
+          <p className="rule-bucket__amount">{formatCurrency(wantsLimit, activeCurrency, { showCode: true })}</p>
           <p className="rule-bucket__desc">
             Gastos discrecionales para disfrutar: Entretenimiento, Restaurantes, Ropa, Suscripciones y Ocio.
           </p>
@@ -100,7 +94,7 @@ export default function Assistant503020({ actualIncome = 0 }) {
             <div className="rule-bucket__tag">20% Mínimo</div>
           </div>
           <h4>Ahorro e Inversión</h4>
-          <p className="rule-bucket__amount">{formatCurrency(savingsLimit)}</p>
+          <p className="rule-bucket__amount">{formatCurrency(savingsLimit, activeCurrency, { showCode: true })}</p>
           <p className="rule-bucket__desc">
             Construcción patrimonial: Fondo de Emergencia, Inversiones, Jubilación y Metas a largo plazo.
           </p>

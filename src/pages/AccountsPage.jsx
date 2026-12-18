@@ -1,42 +1,37 @@
 import { useState } from 'react';
+import { useAuth } from '@/contexts/AuthContext';
 import { useAccounts } from '@/hooks/useAccounts';
 import AccountCard from '@/components/AccountCard';
 import AccountForm from '@/components/AccountForm';
 import Modal from '@/components/Modal';
 import { Toast } from '@/lib/alerts/alerts';
+import { DEFAULT_CURRENCY, formatCurrency } from '@/lib/currency';
+import { emptyAccountTotals } from '@/lib/finance';
 import '@/styles/accounts.css';
 
 /**
- * Formatea un número como moneda.
- */
-function formatCurrency(amount, currency = 'USD') {
-  return new Intl.NumberFormat('es', {
-    style: 'currency',
-    currency,
-    minimumFractionDigits: 2,
-  }).format(amount);
-}
-
-/**
- * AccountsPage — Página de gestión de cuentas / billeteras.
- *
- * Funcionalidades:
- * - Resumen de totales (activos, deudas, patrimonio neto)
- * - Listado de cuentas con sus balances
- * - Crear nueva cuenta (modal)
- * - Editar cuenta existente (modal)
- * - Eliminar cuenta (con confirmación)
+ * AccountsPage — Página de gestión de cuentas / billeteras (multimoneda).
  */
 export default function AccountsPage() {
+  const { preferredCurrency } = useAuth();
   const {
     accounts,
     loading,
     error,
-    totals,
+    totalsByCurrency,
+    currencies,
     createAccount,
     updateAccount,
     deleteAccount,
   } = useAccounts();
+
+  const [selectedCurrency, setSelectedCurrency] = useState(null);
+  const activeCurrency =
+    selectedCurrency && currencies.includes(selectedCurrency)
+      ? selectedCurrency
+      : currencies[0] || preferredCurrency || DEFAULT_CURRENCY;
+
+  const activeTotals = totalsByCurrency[activeCurrency] || emptyAccountTotals(activeCurrency);
 
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [editingAccount, setEditingAccount] = useState(null);
@@ -121,24 +116,40 @@ export default function AccountsPage() {
         <div className="page-error" role="alert">{error}</div>
       )}
 
+      {/* Selector de moneda para el resumen si el usuario tiene cuentas en múltiples divisas */}
+      {currencies.length > 1 && (
+        <div className="categories-filters" style={{ marginBottom: '1rem' }}>
+          {currencies.map((cur) => (
+            <button
+              key={cur}
+              type="button"
+              onClick={() => setSelectedCurrency(cur)}
+              className={`filter-btn ${activeCurrency === cur ? 'filter-btn--active' : ''}`}
+            >
+              💱 {cur}
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* Tarjetas de resumen financiero */}
       <section className="accounts-summary">
         <article className="metric-card">
-          <span className="metric-card__label">Activos</span>
+          <span className="metric-card__label">Activos ({activeCurrency})</span>
           <span className="metric-card__value metric-card__value--income">
-            {formatCurrency(totals.assets)}
+            {formatCurrency(activeTotals.assets, activeCurrency, { showCode: true })}
           </span>
         </article>
         <article className="metric-card">
-          <span className="metric-card__label">Deudas</span>
+          <span className="metric-card__label">Deudas ({activeCurrency})</span>
           <span className="metric-card__value metric-card__value--expense">
-            {formatCurrency(totals.debts)}
+            {formatCurrency(activeTotals.debts, activeCurrency, { showCode: true })}
           </span>
         </article>
         <article className="metric-card">
-          <span className="metric-card__label">Patrimonio Neto</span>
-          <span className={`metric-card__value ${totals.netWorth >= 0 ? 'metric-card__value--income' : 'metric-card__value--expense'}`}>
-            {formatCurrency(totals.netWorth)}
+          <span className="metric-card__label">Patrimonio Neto ({activeCurrency})</span>
+          <span className={`metric-card__value ${activeTotals.netWorth >= 0 ? 'metric-card__value--income' : 'metric-card__value--expense'}`}>
+            {formatCurrency(activeTotals.netWorth, activeCurrency, { showCode: true })}
           </span>
         </article>
       </section>

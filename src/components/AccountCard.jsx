@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import ConfirmModal from '@/components/ConfirmModal';
 import { Toast } from '@/lib/alerts/alerts';
+import { formatCurrency } from '@/lib/currency';
 
 /**
  * AccountCard — Tarjeta visual de una cuenta individual.
@@ -19,14 +20,6 @@ export default function AccountCard({ account, onEdit, onDelete }) {
   const balance = Number(account.balance);
   const isNegative = balance < 0;
 
-  function formatCurrency(amount, currency = 'USD') {
-    return new Intl.NumberFormat('es', {
-      style: 'currency',
-      currency,
-      minimumFractionDigits: 2,
-    }).format(amount);
-  }
-
   function handleDeleteConfirm() {
     onDelete(account.id);
     Toast.show(`Cuenta "${account.name}" eliminada`, { type: 'ios', status: 'success' });
@@ -43,7 +36,7 @@ export default function AccountCard({ account, onEdit, onDelete }) {
         <h3 className="account-card__name">{account.name}</h3>
 
         <p className={`account-card__balance ${isNegative ? 'account-card__balance--negative' : ''}`}>
-          {formatCurrency(balance, account.currency)}
+          {formatCurrency(balance, account.currency, { showCode: true })}
         </p>
 
         <div className="account-card__actions">
