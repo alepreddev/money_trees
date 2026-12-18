@@ -1,12 +1,13 @@
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
+import { DEFAULT_CURRENCY, normalizeCurrency, roundMoney } from '@/lib/currency';
 
 /**
- * useSavingGoals — Hook para gestionar las metas de ahorro y fondo de emergencia.
+ * useSavingGoals — Hook para gestionar metas de ahorro y fondo de emergencia (multimoneda + aportes atómicos).
  */
 export function useSavingGoals() {
-  const { user } = useAuth();
+  const { user, preferredCurrency } = useAuth();
   const [goals, setGoals] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -47,8 +48,9 @@ export function useSavingGoals() {
         {
           user_id: user.id,
           name: data.name,
-          target_amount: Number(data.target_amount),
-          current_amount: Number(data.current_amount || 0),
+          target_amount: roundMoney(data.target_amount),
+          current_amount: roundMoney(data.current_amount || 0),
+          currency: normalizeCurrency(data.currency, preferredCurrency || DEFAULT_CURRENCY),
           target_date: data.target_date || null,
           icon: data.icon || '🎯',
           color: data.color || '#10b981',
@@ -64,21 +66,37 @@ export function useSavingGoals() {
     return { data: created, error: createErr };
   }
 
+  /**
+   * Actualización parcial segura: solo envía los campos presentes en `data`,
+   * evitando sobrescribir `target_date` u otras columnas no incluidas.
+   */
   async function updateGoal(id, data) {
     if (!user) return { error: { message: 'No autenticado' } };
 
+    const payload = { updated_at: new Date().toISOString() };
+
+    if ('name' in data && data.name !== undefined) payload.name = data.name;
+    if ('target_amount' in data && data.target_amount !== undefined) {
+      payload.target_amount = roundMoney(data.target_amount);
+    }
+    if ('current_amount' in data && data.current_amount !== undefined) {
+      payload.current_amount = roundMoney(data.current_amount);
+    }
+    if ('currency' in data && data.currency !== undefined) {
+      payload.currency = normalizeCurrency(data.currency, preferredCurrency || DEFAULT_CURRENCY);
+    }
+    if ('target_date' in data) {
+      payload.target_date = data.target_date || null;
+    }
+    if ('icon' in data && data.icon !== undefined) payload.icon = data.icon;
+    if ('color' in data && data.color !== undefined) payload.color = data.color;
+    if ('is_emergency_fund' in data && data.is_emergency_fund !== undefined) {
+      payload.is_emergency_fund = Boolean(data.is_emergency_fund);
+    }
+
     const { data: updated, error: updateErr } = await supabase
       .from('saving_goals')
-      .update({
-        name: data.name,
-        target_amount: data.target_amount !== undefined ? Number(data.target_amount) : undefined,
-        current_amount: data.current_amount !== undefined ? Number(data.current_amount) : undefined,
-        target_date: data.target_date || null,
-        icon: data.icon,
-        color: data.color,
-        is_emergency_fund: data.is_emergency_fund,
-        updated_at: new Date().toISOString(),
-      })
+      .update(payload)
       .eq('id', id)
       .eq('user_id', user.id)
       .select()
@@ -90,12 +108,24 @@ export function useSavingGoals() {
     return { data: updated, error: updateErr };
   }
 
+  /**
+   * Aporte atómico vía RPC en PostgreSQL: evita condiciones de carrera
+   * y preserva intacta la fecha límite (`target_date`).
+   */
   async function addContribution(id, amountDelta) {
-    const goal = goals.find((g) => g.id === id);
-    if (!goal) return { error: { message: 'Meta no encontrada' } };
+    if (!user) return { error: { message: 'No autenticado' } };
 
-    const newAmount = Math.max(0, Number(goal.current_amount || 0) + Number(amountDelta));
-    return updateGoal(id, { current_amount: newAmount });
+    const { data: rpcData, error: rpcErr } = await supabase.rpc('contribute_to_saving_goal', {
+      p_goal_id: id,
+      p_delta: roundMoney(amountDelta),
+    });
+
+    const updated = Array.isArray(rpcData) ? rpcData[0] : rpcData;
+
+    if (!rpcErr && updated) {
+      setGoals((prev) => prev.map((g) => (g.id === id ? updated : g)));
+    }
+    return { data: updated, error: rpcErr };
   }
 
   async function deleteGoal(id) {

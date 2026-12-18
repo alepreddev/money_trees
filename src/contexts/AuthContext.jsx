@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, useEffect } from 'react';
 import { supabase } from '@/lib/supabase';
 import { clearAllCache } from '@/lib/cache';
+import { DEFAULT_CURRENCY, normalizeCurrency } from '@/lib/currency';
 
 const AuthContext = createContext(null);
 
@@ -154,15 +155,42 @@ export function AuthProvider({ children }) {
     return { error };
   }
 
+  async function updateProfile(updates) {
+    if (!user) {
+      return { data: null, error: { message: 'No autenticado' } };
+    }
+
+    const payload = { ...updates, updated_at: new Date().toISOString() };
+    if (payload.preferred_currency) {
+      payload.preferred_currency = normalizeCurrency(payload.preferred_currency, DEFAULT_CURRENCY);
+    }
+
+    const { data, error } = await supabase
+      .from('profiles')
+      .update(payload)
+      .eq('id', user.id)
+      .select()
+      .single();
+
+    if (!error && data) {
+      setProfile(data);
+    }
+    return { data, error };
+  }
+
+  const preferredCurrency = normalizeCurrency(profile?.preferred_currency, DEFAULT_CURRENCY);
+
   const value = {
     user,
     session,
     profile,
+    preferredCurrency,
     loading,
     signUp,
     signIn,
     signInWithGoogle,
     signOut,
+    updateProfile,
   };
 
   return (

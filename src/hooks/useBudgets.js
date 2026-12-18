@@ -1,12 +1,15 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
+import { DEFAULT_CURRENCY, normalizeCurrency, roundMoney } from '@/lib/currency';
+import { getMonthDateRange } from '@/lib/date';
+import { getOrderedCurrencies } from '@/lib/finance';
 
 /**
- * useBudgets — Hook para gestionar techos de gasto mensuales por categoría.
+ * useBudgets — Hook para gestionar techos de gasto mensuales por categoría y moneda.
  */
 export function useBudgets() {
-  const { user } = useAuth();
+  const { user, preferredCurrency } = useAuth();
   const now = new Date();
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [year, setYear] = useState(now.getFullYear());
@@ -22,53 +25,53 @@ export function useBudgets() {
     setError(null);
 
     try {
-      // 1. Obtener presupuestos del mes/año con su categoría
-      const { data: budgetsData, error: budgetsErr } = await supabase
-        .from('budgets')
-        .select(`
-          id,
-          category_id,
-          amount_limit,
-          month,
-          year,
-          categories (
+      const { startDate, endDate } = getMonthDateRange(year, month);
+
+      const [budgetsRes, txRes] = await Promise.all([
+        supabase
+          .from('budgets')
+          .select(`
             id,
-            name,
-            icon,
-            color,
-            type
-          )
-        `)
-        .eq('user_id', user.id)
-        .eq('month', month)
-        .eq('year', year);
+            category_id,
+            amount_limit,
+            currency,
+            month,
+            year,
+            categories (
+              id,
+              name,
+              icon,
+              color,
+              type
+            )
+          `)
+          .eq('user_id', user.id)
+          .eq('month', month)
+          .eq('year', year),
 
-      if (budgetsErr) throw budgetsErr;
+        supabase
+          .from('transactions')
+          .select('category_id, amount, account:accounts!account_id ( currency )')
+          .eq('user_id', user.id)
+          .eq('type', 'expense')
+          .gte('transaction_date', startDate)
+          .lte('transaction_date', endDate),
+      ]);
 
-      // 2. Obtener transacciones de gasto de ese mes/año para calcular consumido
-      const startDate = `${year}-${String(month).padStart(2, '0')}-01`;
-      const lastDay = new Date(year, month, 0).getDate();
-      const endDate = `${year}-${String(month).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+      if (budgetsRes.error) throw budgetsRes.error;
+      if (txRes.error) throw txRes.error;
 
-      const { data: txData, error: txErr } = await supabase
-        .from('transactions')
-        .select('category_id, amount')
-        .eq('user_id', user.id)
-        .eq('type', 'expense')
-        .gte('transaction_date', startDate)
-        .lte('transaction_date', endDate);
-
-      if (txErr) throw txErr;
-
-      // Agrupar gastos por category_id
+      // Agrupar gastos estrictamente por (category_id, currency)
       const spending = {};
-      (txData || []).forEach((tx) => {
+      (txRes.data || []).forEach((tx) => {
         if (tx.category_id) {
-          spending[tx.category_id] = (spending[tx.category_id] || 0) + Number(tx.amount);
+          const cur = normalizeCurrency(tx.account?.currency, preferredCurrency);
+          const key = `${tx.category_id}::${cur}`;
+          spending[key] = roundMoney((spending[key] || 0) + Number(tx.amount));
         }
       });
 
-      setBudgets(budgetsData || []);
+      setBudgets(budgetsRes.data || []);
       setSpentMap(spending);
     } catch (err) {
       console.error('Error fetching budgets:', err);
@@ -76,42 +79,68 @@ export function useBudgets() {
     } finally {
       setLoading(false);
     }
-  }, [user, month, year]);
+  }, [user, month, year, preferredCurrency]);
 
   useEffect(() => {
     fetchBudgetsAndSpending();
   }, [fetchBudgetsAndSpending]);
 
-  // Lista de presupuestos con cálculo de gasto y porcentaje
+  // Lista de presupuestos con cálculo de gasto y porcentaje en su misma moneda
   const enrichedBudgets = useMemo(() => {
     return budgets.map((b) => {
-      const spent = spentMap[b.category_id] || 0;
-      const limit = Number(b.amount_limit);
+      const currency = normalizeCurrency(b.currency, preferredCurrency);
+      const spent = spentMap[`${b.category_id}::${currency}`] || 0;
+      const limit = roundMoney(b.amount_limit);
       const percentage = limit > 0 ? (spent / limit) * 100 : 0;
       return {
         ...b,
+        currency,
         spent,
         percentage,
       };
     });
-  }, [budgets, spentMap]);
+  }, [budgets, spentMap, preferredCurrency]);
 
-  // Totales globales del mes
+  const currencies = useMemo(
+    () => getOrderedCurrencies(enrichedBudgets.map((b) => b.currency), preferredCurrency),
+    [enrichedBudgets, preferredCurrency]
+  );
+
+  // Totales globales agrupados estrictamente por moneda
+  const totalsByCurrency = useMemo(() => {
+    const map = {};
+    for (const b of enrichedBudgets) {
+      const cur = b.currency;
+      if (!map[cur]) {
+        map[cur] = { currency: cur, totalLimit: 0, totalSpentInBudgets: 0, percentage: 0 };
+      }
+      map[cur].totalLimit = roundMoney(map[cur].totalLimit + Number(b.amount_limit));
+      map[cur].totalSpentInBudgets = roundMoney(map[cur].totalSpentInBudgets + b.spent);
+    }
+    Object.values(map).forEach((entry) => {
+      entry.percentage = entry.totalLimit > 0 ? (entry.totalSpentInBudgets / entry.totalLimit) * 100 : 0;
+    });
+    return map;
+  }, [enrichedBudgets]);
+
+  // Compatibilidad: totales de la moneda prioritaria
   const totals = useMemo(() => {
-    const totalLimit = enrichedBudgets.reduce((acc, b) => acc + Number(b.amount_limit), 0);
-    const totalSpentInBudgets = enrichedBudgets.reduce((acc, b) => acc + b.spent, 0);
-    const totalSpentOverall = Object.values(spentMap).reduce((acc, val) => acc + val, 0);
-    return {
-      totalLimit,
-      totalSpentInBudgets,
-      totalSpentOverall,
-      percentage: totalLimit > 0 ? (totalSpentInBudgets / totalLimit) * 100 : 0,
-    };
-  }, [enrichedBudgets, spentMap]);
+    const primary = currencies[0] || preferredCurrency || DEFAULT_CURRENCY;
+    return (
+      totalsByCurrency[primary] || {
+        currency: primary,
+        totalLimit: 0,
+        totalSpentInBudgets: 0,
+        percentage: 0,
+      }
+    );
+  }, [totalsByCurrency, currencies, preferredCurrency]);
 
-  // Crear o actualizar un presupuesto para el mes actual
-  async function upsertBudget({ category_id, amount_limit }) {
+  // Crear o actualizar un presupuesto para el mes actual en una moneda dada
+  async function upsertBudget({ category_id, amount_limit, currency = preferredCurrency || DEFAULT_CURRENCY }) {
     if (!user) return { error: { message: 'No autenticado' } };
+
+    const normalizedCurrency = normalizeCurrency(currency, preferredCurrency);
 
     const { data, error: upsertErr } = await supabase
       .from('budgets')
@@ -119,11 +148,12 @@ export function useBudgets() {
         {
           user_id: user.id,
           category_id,
-          amount_limit: Number(amount_limit),
+          amount_limit: roundMoney(amount_limit),
+          currency: normalizedCurrency,
           month,
           year,
         },
-        { onConflict: 'user_id, category_id, month, year' }
+        { onConflict: 'user_id, category_id, month, year, currency' }
       )
       .select()
       .single();
@@ -177,7 +207,9 @@ export function useBudgets() {
     month,
     year,
     budgets: enrichedBudgets,
+    currencies,
     totals,
+    totalsByCurrency,
     spentMap,
     loading,
     error,

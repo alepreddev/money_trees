@@ -1,13 +1,15 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
 import { fetchWithCache, invalidateCache } from '@/lib/cache';
+import { DEFAULT_CURRENCY, normalizeCurrency, roundMoney } from '@/lib/currency';
+import { calculateTotalsByCurrency, emptyAccountTotals, getOrderedCurrencies } from '@/lib/finance';
 
 /**
- * useAccounts — Hook para gestionar las cuentas del usuario (con caché de Fase 2).
+ * useAccounts — Hook para gestionar las cuentas del usuario con soporte multimoneda.
  */
 export function useAccounts() {
-  const { user } = useAuth();
+  const { user, preferredCurrency } = useAuth();
   const [accounts, setAccounts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -43,23 +45,32 @@ export function useAccounts() {
     fetchAccounts();
   }, [fetchAccounts]);
 
-  // --- Totales calculados ---
-  const totals = accounts.reduce(
-    (acc, account) => {
-      const balance = Number(account.balance);
-      if (account.type === 'credit_card') {
-        acc.debts += Math.abs(balance);
-      } else {
-        acc.assets += balance;
-      }
-      acc.netWorth = acc.assets - acc.debts;
-      return acc;
-    },
-    { assets: 0, debts: 0, netWorth: 0 }
+  // --- Totales contables exactos agrupados por moneda ---
+  const totalsByCurrency = useMemo(
+    () => calculateTotalsByCurrency(accounts),
+    [accounts]
+  );
+
+  const currencies = useMemo(
+    () => getOrderedCurrencies(accounts.map((a) => a.currency), preferredCurrency),
+    [accounts, preferredCurrency]
+  );
+
+  // Compatibilidad: totales de la moneda prioritaria
+  const totals = useMemo(
+    () => totalsByCurrency[currencies[0]] || emptyAccountTotals(preferredCurrency),
+    [totalsByCurrency, currencies, preferredCurrency]
   );
 
   // --- Crear cuenta ---
-  async function createAccount({ name, type, balance = 0, currency = 'USD', icon = '💰', color = '#6366f1' }) {
+  async function createAccount({
+    name,
+    type,
+    balance = 0,
+    currency = preferredCurrency || DEFAULT_CURRENCY,
+    icon = '💰',
+    color = '#6366f1',
+  }) {
     setError(null);
 
     const { data, error: insertError } = await supabase
@@ -68,8 +79,8 @@ export function useAccounts() {
         user_id: user.id,
         name: name.trim(),
         type,
-        balance: Number(balance),
-        currency,
+        balance: roundMoney(balance),
+        currency: normalizeCurrency(currency, preferredCurrency),
         icon,
         color,
       })
@@ -91,9 +102,17 @@ export function useAccounts() {
   async function updateAccount(id, updates) {
     setError(null);
 
+    const payload = { ...updates, updated_at: new Date().toISOString() };
+    if (payload.currency !== undefined) {
+      payload.currency = normalizeCurrency(payload.currency, preferredCurrency);
+    }
+    if (payload.balance !== undefined) {
+      payload.balance = roundMoney(payload.balance);
+    }
+
     const { data, error: updateError } = await supabase
       .from('accounts')
-      .update({ ...updates, updated_at: new Date().toISOString() })
+      .update(payload)
       .eq('id', id)
       .eq('user_id', user.id)
       .select()
@@ -138,6 +157,8 @@ export function useAccounts() {
     loading,
     error,
     totals,
+    totalsByCurrency,
+    currencies,
     createAccount,
     updateAccount,
     deleteAccount,

@@ -2,13 +2,52 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
 import { fetchWithCache, invalidateCache } from '@/lib/cache';
+import { DEFAULT_CURRENCY, normalizeCurrency, roundMoney } from '@/lib/currency';
+import { getLocalDateISO, getMonthDateRange } from '@/lib/date';
+import { getOrderedCurrencies } from '@/lib/finance';
+
+const TX_SELECT = `
+  *,
+  account:accounts!account_id ( id, name, icon, color, currency ),
+  to_account:accounts!to_account_id ( id, name, icon, color, currency ),
+  category:categories!category_id ( id, name, icon, color, type )
+`;
 
 /**
- * useTransactions — Hook para el motor de flujo de caja (con caché y paginación por bloques Fase 2).
+ * Comprueba si una transacción cumple los filtros activos actualmente en pantalla.
+ */
+function matchesActiveFilters(tx, filters) {
+  if (!tx) return false;
+
+  if (tx.transaction_date) {
+    const [txYear, txMonth] = tx.transaction_date.split('-').map(Number);
+    if (txYear !== filters.year || txMonth !== filters.month) {
+      return false;
+    }
+  }
+
+  if (filters.type && tx.type !== filters.type) {
+    return false;
+  }
+
+  if (
+    filters.accountId &&
+    tx.account_id !== filters.accountId &&
+    tx.to_account_id !== filters.accountId
+  ) {
+    return false;
+  }
+
+  return true;
+}
+
+/**
+ * useTransactions — Hook del motor de flujo de caja con paginación y resumen exacto multimoneda.
  */
 export function useTransactions() {
-  const { user } = useAuth();
+  const { user, preferredCurrency } = useAuth();
   const [transactions, setTransactions] = useState([]);
+  const [summaryRows, setSummaryRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -30,59 +69,65 @@ export function useTransactions() {
     setLimit(50);
   }, [filters.month, filters.year, filters.accountId, filters.type]);
 
-  // --- Fetch transacciones con joins y paginación por bloques (.range) ---
+  // --- Fetch transacciones paginadas + resumen exacto por RPC ---
   const fetchTransactions = useCallback(async (force = false) => {
     if (!user) return;
 
     setLoading(true);
     setError(null);
 
-    // Calcular rango de fechas del mes seleccionado
-    const startDate = `${filters.year}-${String(filters.month).padStart(2, '0')}-01`;
-    const lastDay = new Date(filters.year, filters.month, 0).getDate();
-    const endDate = `${filters.year}-${String(filters.month).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+    const { startDate, endDate } = getMonthDateRange(filters.year, filters.month);
 
-    const cacheKey = `transactions_${user.id}_${filters.year}_${filters.month}_${filters.accountId || 'all'}_${filters.type || 'all'}_${limit}`;
+    const listCacheKey = `transactions_${user.id}_${filters.year}_${filters.month}_${filters.accountId || 'all'}_${filters.type || 'all'}_${limit}`;
+    const summaryCacheKey = `transactions_summary_${user.id}_${filters.year}_${filters.month}_${filters.accountId || 'all'}_${filters.type || 'all'}`;
 
     try {
-      const data = await fetchWithCache(cacheKey, async () => {
-        let query = supabase
-          .from('transactions')
-          .select(`
-            *,
-            account:accounts!account_id ( id, name, icon, color ),
-            to_account:accounts!to_account_id ( id, name, icon, color ),
-            category:categories!category_id ( id, name, icon, color, type )
-          `)
-          .eq('user_id', user.id)
-          .gte('transaction_date', startDate)
-          .lte('transaction_date', endDate)
-          .order('transaction_date', { ascending: false })
-          .order('created_at', { ascending: false })
-          .range(0, limit); // Pedimos limit + 1 (de 0 a limit inclusive) para detectar si hay más
+      const [listData, rpcSummary] = await Promise.all([
+        fetchWithCache(listCacheKey, async () => {
+          let query = supabase
+            .from('transactions')
+            .select(TX_SELECT)
+            .eq('user_id', user.id)
+            .gte('transaction_date', startDate)
+            .lte('transaction_date', endDate)
+            .order('transaction_date', { ascending: false })
+            .order('created_at', { ascending: false })
+            .range(0, limit); // Pedimos limit + 1 para detectar si hay más
 
-        // Filtro por cuenta
-        if (filters.accountId) {
-          query = query.or(`account_id.eq.${filters.accountId},to_account_id.eq.${filters.accountId}`);
-        }
+          if (filters.accountId) {
+            query = query.or(`account_id.eq.${filters.accountId},to_account_id.eq.${filters.accountId}`);
+          }
 
-        // Filtro por tipo
-        if (filters.type) {
-          query = query.eq('type', filters.type);
-        }
+          if (filters.type) {
+            query = query.eq('type', filters.type);
+          }
 
-        const { data: resData, error: fetchError } = await query;
-        if (fetchError) throw fetchError;
-        return resData || [];
-      }, 60000, force);
+          const { data: resData, error: fetchError } = await query;
+          if (fetchError) throw fetchError;
+          return resData || [];
+        }, 60000, force),
 
-      if (data.length > limit) {
+        fetchWithCache(summaryCacheKey, async () => {
+          const { data: sumData, error: sumError } = await supabase.rpc('get_transactions_summary', {
+            p_start_date: startDate,
+            p_end_date: endDate,
+            p_account_id: filters.accountId,
+            p_type: filters.type,
+          });
+          if (sumError) throw sumError;
+          return sumData || [];
+        }, 60000, force),
+      ]);
+
+      if (listData.length > limit) {
         setHasMore(true);
-        setTransactions(data.slice(0, limit));
+        setTransactions(listData.slice(0, limit));
       } else {
         setHasMore(false);
-        setTransactions(data);
+        setTransactions(listData);
       }
+
+      setSummaryRows(rpcSummary);
     } catch (err) {
       setError(err.message || 'Error al obtener transacciones');
     } finally {
@@ -94,22 +139,40 @@ export function useTransactions() {
     fetchTransactions();
   }, [fetchTransactions]);
 
-  // --- Resumen del periodo ---
+  // --- Resumen exacto del periodo agrupado por moneda ---
+  const summaryByCurrency = useMemo(() => {
+    const map = {};
+    for (const row of summaryRows) {
+      const cur = normalizeCurrency(row.currency, preferredCurrency);
+      map[cur] = {
+        currency: cur,
+        totalIncome: roundMoney(row.total_income),
+        totalExpense: roundMoney(row.total_expense),
+        netCashFlow: roundMoney(row.net_cash_flow),
+        txCount: Number(row.tx_count || 0),
+      };
+    }
+    return map;
+  }, [summaryRows, preferredCurrency]);
+
+  const summaryCurrencies = useMemo(
+    () => getOrderedCurrencies(Object.keys(summaryByCurrency), preferredCurrency),
+    [summaryByCurrency, preferredCurrency]
+  );
+
+  // Compatibilidad: resumen de la moneda prioritaria
   const summary = useMemo(() => {
-    return transactions.reduce(
-      (acc, tx) => {
-        const amount = Number(tx.amount);
-        if (tx.type === 'income') {
-          acc.totalIncome += amount;
-        } else if (tx.type === 'expense') {
-          acc.totalExpense += amount;
-        }
-        acc.netCashFlow = acc.totalIncome - acc.totalExpense;
-        return acc;
-      },
-      { totalIncome: 0, totalExpense: 0, netCashFlow: 0 }
+    const primary = summaryCurrencies[0] || preferredCurrency || DEFAULT_CURRENCY;
+    return (
+      summaryByCurrency[primary] || {
+        currency: primary,
+        totalIncome: 0,
+        totalExpense: 0,
+        netCashFlow: 0,
+        txCount: 0,
+      }
     );
-  }, [transactions]);
+  }, [summaryByCurrency, summaryCurrencies, preferredCurrency]);
 
   // --- Crear transacción ---
   async function createTransaction({ type, amount, account_id, to_account_id, category_id, description, transaction_date }) {
@@ -118,10 +181,10 @@ export function useTransactions() {
     const payload = {
       user_id: user.id,
       type,
-      amount: Number(amount),
+      amount: roundMoney(amount),
       account_id,
       description: description?.trim() || null,
-      transaction_date: transaction_date || new Date().toISOString().split('T')[0],
+      transaction_date: transaction_date || getLocalDateISO(),
     };
 
     if (type === 'transfer') {
@@ -135,12 +198,7 @@ export function useTransactions() {
     const { data, error: insertError } = await supabase
       .from('transactions')
       .insert(payload)
-      .select(`
-        *,
-        account:accounts!account_id ( id, name, icon, color ),
-        to_account:accounts!to_account_id ( id, name, icon, color ),
-        category:categories!category_id ( id, name, icon, color, type )
-      `)
+      .select(TX_SELECT)
       .single();
 
     if (insertError) {
@@ -154,7 +212,13 @@ export function useTransactions() {
     invalidateCache('accounts_');
     invalidateCache('budgets_');
 
-    setTransactions((prev) => [data, ...prev]);
+    // Solo agregar a la lista visible si coincide con los filtros activos
+    if (matchesActiveFilters(data, filters)) {
+      setTransactions((prev) => [data, ...prev]);
+    }
+
+    // Refrescar resumen exacto desde DB
+    await fetchTransactions(true);
     return { data, error: null };
   }
 
@@ -179,6 +243,7 @@ export function useTransactions() {
     invalidateCache('budgets_');
 
     setTransactions((prev) => prev.filter((tx) => tx.id !== id));
+    await fetchTransactions(true);
     return { error: null };
   }
 
@@ -209,11 +274,11 @@ export function useTransactions() {
   }
 
   function goToCurrentMonth() {
-    const now = new Date();
+    const current = new Date();
     setFilters((prev) => ({
       ...prev,
-      month: now.getMonth() + 1,
-      year: now.getFullYear(),
+      month: current.getMonth() + 1,
+      year: current.getFullYear(),
     }));
   }
 
@@ -224,6 +289,8 @@ export function useTransactions() {
     filters,
     setFilters,
     summary,
+    summaryByCurrency,
+    summaryCurrencies,
     hasMore,
     loadMore,
     createTransaction,
