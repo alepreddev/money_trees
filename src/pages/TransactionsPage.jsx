@@ -8,6 +8,7 @@ import Modal from '@/components/Modal';
 import { Toast } from '@/lib/alerts/alerts';
 import { DEFAULT_CURRENCY, formatCurrency } from '@/lib/currency';
 import { getMonthName } from '@/lib/date';
+import { getFriendlyErrorMessage } from '@/lib/errors';
 import '@/styles/transactions.css';
 
 /**
@@ -51,7 +52,7 @@ export default function TransactionsPage() {
     txCount: 0,
   };
 
-  // Handler para crear desde el modal modal
+  // Handler para crear desde el modal
   async function handleCreate(data) {
     setFormLoading(true);
     setFormError(null);
@@ -59,15 +60,17 @@ export default function TransactionsPage() {
     const { error: insertError } = await createTransaction(data);
 
     if (insertError) {
-      setFormError(insertError.message);
-      Toast.show(insertError.message, { type: 'ios', status: 'error' });
+      const msg = getFriendlyErrorMessage(insertError, 'No se pudo registrar el movimiento.');
+      setFormError(msg);
+      Toast.show(msg, { type: 'ios', status: 'error' });
       setFormLoading(false);
-      return;
+      return { error: insertError };
     }
 
     setFormLoading(false);
     setShowModal(false);
     Toast.show('Movimiento registrado con éxito', { type: 'ios', status: 'success' });
+    return { error: null };
   }
 
   return (

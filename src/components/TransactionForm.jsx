@@ -20,7 +20,7 @@ import { Toast } from '@/lib/alerts/alerts';
  * - defaultType: Tipo preseleccionado ('income', 'expense', 'transfer')
  */
 export default function TransactionForm({ onSubmit, loading = false, onCancel, defaultType = 'expense' }) {
-  const { accounts } = useAccounts();
+  const { activeAccounts: accounts } = useAccounts();
   const { incomeCategories, expenseCategories } = useCategories();
 
   const [type, setType] = useState(defaultType);
@@ -74,7 +74,7 @@ export default function TransactionForm({ onSubmit, loading = false, onCancel, d
     }
   }, [destinationAccounts, toAccountId]);
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault();
 
     // Validaciones estrictas con retroalimentación visual (Fase 1 Plan de Seguridad)
@@ -124,7 +124,7 @@ export default function TransactionForm({ onSubmit, loading = false, onCancel, d
       cleanDesc = descVal.value;
     }
 
-    onSubmit({
+    const result = await onSubmit({
       type,
       amount: amountVal.value,
       account_id: accountId,
@@ -134,11 +134,13 @@ export default function TransactionForm({ onSubmit, loading = false, onCancel, d
       transaction_date: dateVal.value,
     });
 
-    // Reset después de enviar
-    setAmount('');
-    setDescription('');
-    setCategoryId('');
-    setToAccountId('');
+    // Resetear solo si el guardado fue exitoso (preserva datos en caso de error)
+    if (result !== false && !result?.error) {
+      setAmount('');
+      setDescription('');
+      setCategoryId('');
+      setToAccountId('');
+    }
   }
 
   return (

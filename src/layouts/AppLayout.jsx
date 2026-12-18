@@ -17,7 +17,7 @@ export default function AppLayout() {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
   const avatarUrl = profile?.avatar_url || user?.user_metadata?.avatar_url || user?.user_metadata?.picture || null;
-  const displayName = profile?.full_name || user?.user_metadata?.full_name || user?.user_metadata?.name || profile?.email || user?.email || 'Usuario';
+  const displayName = profile?.full_name || user?.user_metadata?.full_name || user?.user_metadata?.name || user?.email || 'Usuario';
   const initial = displayName ? displayName.charAt(0).toUpperCase() : 'U';
 
   async function handleSignOut() {
@@ -51,6 +51,14 @@ export default function AppLayout() {
         </nav>
 
         <div className="app-header__user">
+          <NavLink
+            to="/categories"
+            className="app-header__mobile-link"
+            aria-label="Gestionar categorías"
+            title="Categorías"
+          >
+            🏷️
+          </NavLink>
           <button
             type="button"
             onClick={() => setIsSettingsOpen(true)}

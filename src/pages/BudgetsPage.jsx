@@ -3,7 +3,6 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useBudgets } from '@/hooks/useBudgets';
 import { useSavingGoals } from '@/hooks/useSavingGoals';
 import { useCategories } from '@/hooks/useCategories';
-import { useTransactions } from '@/hooks/useTransactions';
 import BudgetCard from '@/components/BudgetCard';
 import BudgetForm from '@/components/BudgetForm';
 import Assistant503020 from '@/components/Assistant503020';
@@ -13,6 +12,7 @@ import Modal from '@/components/Modal';
 import { Toast } from '@/lib/alerts/alerts';
 import { DEFAULT_CURRENCY, formatCurrency } from '@/lib/currency';
 import { MONTH_NAMES } from '@/lib/date';
+import { getFriendlyErrorMessage } from '@/lib/errors';
 import '@/styles/budgets.css';
 
 /**
@@ -30,6 +30,7 @@ export default function BudgetsPage() {
     budgets,
     currencies: budgetCurrencies,
     totalsByCurrency,
+    incomeByCurrency,
     loading: budgetsLoading,
     upsertBudget,
     deleteBudget,
@@ -48,7 +49,6 @@ export default function BudgetsPage() {
   } = useSavingGoals();
 
   const { categories, loading: categoriesLoading } = useCategories();
-  const { summaryByCurrency } = useTransactions();
 
   const activeCurrency =
     selectedCurrency && budgetCurrencies.includes(selectedCurrency)
@@ -84,7 +84,7 @@ export default function BudgetsPage() {
     setFormLoading(false);
 
     if (error) {
-      Toast.show(error.message || 'Error al guardar presupuesto', { type: 'ios', status: 'error' });
+      Toast.show(getFriendlyErrorMessage(error, 'Error al guardar presupuesto'), { type: 'ios', status: 'error' });
     } else {
       Toast.show('¡Presupuesto actualizado con éxito!', { type: 'ios', status: 'success' });
       setShowBudgetModal(false);
@@ -104,7 +104,7 @@ export default function BudgetsPage() {
     setFormLoading(false);
 
     if (result.error) {
-      Toast.show(result.error.message || 'Error al guardar meta', { type: 'ios', status: 'error' });
+      Toast.show(getFriendlyErrorMessage(result.error, 'Error al guardar meta'), { type: 'ios', status: 'error' });
     } else {
       Toast.show(editingGoal ? 'Meta actualizada con éxito' : '¡Meta creada con éxito!', {
         type: 'ios',
@@ -281,8 +281,23 @@ export default function BudgetsPage() {
       {/* ================= PESTAÑA 2: ASISTENTE 50/30/20 ================= */}
       {activeTab === 'rule' && (
         <section className="tab-pane">
+          {budgetCurrencies.length > 1 && (
+            <div className="categories-filters" style={{ marginBottom: '1.25rem' }}>
+              {budgetCurrencies.map((cur) => (
+                <button
+                  key={cur}
+                  type="button"
+                  onClick={() => setSelectedCurrency(cur)}
+                  className={`filter-btn ${activeCurrency === cur ? 'filter-btn--active' : ''}`}
+                >
+                  💱 {cur}
+                </button>
+              ))}
+            </div>
+          )}
           <Assistant503020
-            actualIncome={summaryByCurrency[activeCurrency]?.totalIncome || 0}
+            actualIncome={incomeByCurrency[activeCurrency] || 0}
+            totalBudgetLimit={activeTotals.totalLimit}
             currency={activeCurrency}
           />
         </section>
