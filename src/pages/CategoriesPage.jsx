@@ -4,6 +4,7 @@ import CategoryCard from '@/components/CategoryCard';
 import CategoryForm from '@/components/CategoryForm';
 import Modal from '@/components/Modal';
 import { Toast } from '@/lib/alerts/alerts';
+import { getFriendlyErrorMessage } from '@/lib/errors';
 import '@/styles/categories.css';
 
 /**
@@ -20,7 +21,6 @@ export default function CategoriesPage() {
     categories,
     incomeCategories,
     expenseCategories,
-    userCategories,
     loading,
     error,
     createCategory,
@@ -60,8 +60,9 @@ export default function CategoriesPage() {
     const { error: createError } = await createCategory(data);
 
     if (createError) {
-      setFormError(createError.message);
-      Toast.show(createError.message, { type: 'ios', status: 'error' });
+      const msg = getFriendlyErrorMessage(createError, 'No se pudo crear la categoría.');
+      setFormError(msg);
+      Toast.show(msg, { type: 'ios', status: 'error' });
       setFormLoading(false);
       return;
     }
@@ -80,8 +81,9 @@ export default function CategoriesPage() {
     const { error: updateError } = await updateCategory(editingCategory.id, data);
 
     if (updateError) {
-      setFormError(updateError.message);
-      Toast.show(updateError.message, { type: 'ios', status: 'error' });
+      const msg = getFriendlyErrorMessage(updateError, 'No se pudo actualizar la categoría.');
+      setFormError(msg);
+      Toast.show(msg, { type: 'ios', status: 'error' });
       setFormLoading(false);
       return;
     }
@@ -92,7 +94,7 @@ export default function CategoriesPage() {
   }
 
   async function handleDelete(id) {
-    await deleteCategory(id);
+    return deleteCategory(id);
   }
 
   // --- Render ---

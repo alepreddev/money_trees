@@ -3,6 +3,7 @@ import ConfirmModal from '@/components/ConfirmModal';
 import { Toast } from '@/lib/alerts/alerts';
 import { formatCurrency } from '@/lib/currency';
 import { formatShortDate } from '@/lib/date';
+import { getFriendlyErrorMessage } from '@/lib/errors';
 
 /**
  * TransactionCard — Tarjeta visual para un movimiento del flujo de caja.
@@ -16,9 +17,16 @@ export default function TransactionCard({ transaction, onDelete }) {
 
   const amount = Number(transaction.amount);
 
-  function handleDeleteConfirm() {
-    onDelete(transaction.id);
-    Toast.show('Transacción eliminada y balance revertido', { type: 'ios', status: 'success' });
+  async function handleDeleteConfirm() {
+    const result = await onDelete(transaction.id);
+    if (result?.error) {
+      Toast.show(getFriendlyErrorMessage(result.error, 'No se pudo eliminar la transacción.'), {
+        type: 'ios',
+        status: 'error',
+      });
+    } else {
+      Toast.show('Transacción eliminada y balance revertido', { type: 'ios', status: 'success' });
+    }
   }
 
   const accountName = transaction.account?.name || 'Cuenta eliminada';

@@ -3,6 +3,7 @@ import ConfirmModal from '@/components/ConfirmModal';
 import Modal from '@/components/Modal';
 import { Toast } from '@/lib/alerts/alerts';
 import { DEFAULT_CURRENCY, formatCurrency, normalizeCurrency } from '@/lib/currency';
+import { getFriendlyErrorMessage } from '@/lib/errors';
 import { validateAmount } from '@/lib/validators';
 
 /**
@@ -20,9 +21,16 @@ export default function SavingGoalCard({ goal, onEdit, onDelete, onContribute })
   const percentage = target > 0 ? Math.min(100, Math.round((current / target) * 100)) : 0;
   const isCompleted = current >= target;
 
-  function handleDeleteConfirm() {
-    onDelete(goal.id);
-    Toast.show('Meta de ahorro eliminada', { type: 'ios', status: 'success' });
+  async function handleDeleteConfirm() {
+    const result = await onDelete(goal.id);
+    if (result?.error) {
+      Toast.show(getFriendlyErrorMessage(result.error, 'No se pudo eliminar la meta de ahorro.'), {
+        type: 'ios',
+        status: 'error',
+      });
+    } else {
+      Toast.show('Meta de ahorro eliminada', { type: 'ios', status: 'success' });
+    }
   }
 
   async function handleContributeSubmit(e) {
@@ -38,7 +46,7 @@ export default function SavingGoalCard({ goal, onEdit, onDelete, onContribute })
     setContribLoading(false);
 
     if (error) {
-      Toast.show(error.message, { type: 'ios', status: 'error' });
+      Toast.show(getFriendlyErrorMessage(error, 'No se pudo registrar el aporte.'), { type: 'ios', status: 'error' });
     } else {
       Toast.show(
         `¡Aporte de ${formatCurrency(amountVal.value, goalCurrency, { showCode: true })} registrado exitosamente!`,

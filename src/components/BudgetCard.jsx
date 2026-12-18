@@ -2,6 +2,7 @@ import { useState } from 'react';
 import ConfirmModal from '@/components/ConfirmModal';
 import { Toast } from '@/lib/alerts/alerts';
 import { formatCurrency } from '@/lib/currency';
+import { getFriendlyErrorMessage } from '@/lib/errors';
 
 /**
  * BudgetCard — Tarjeta visual del estado de un presupuesto mensual por categoría.
@@ -23,9 +24,16 @@ export default function BudgetCard({ budget, onEdit, onDelete }) {
     barColor = '#f59e0b'; // Naranja / Amarillo
   }
 
-  function handleDeleteConfirm() {
-    onDelete(budget.id);
-    Toast.show('Presupuesto eliminado', { type: 'ios', status: 'success' });
+  async function handleDeleteConfirm() {
+    const result = await onDelete(budget.id);
+    if (result?.error) {
+      Toast.show(getFriendlyErrorMessage(result.error, 'No se pudo eliminar el presupuesto.'), {
+        type: 'ios',
+        status: 'error',
+      });
+    } else {
+      Toast.show('Presupuesto eliminado', { type: 'ios', status: 'success' });
+    }
   }
 
   const catName = budget.categories?.name || 'Categoría';

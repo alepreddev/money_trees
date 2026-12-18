@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import ConfirmModal from '@/components/ConfirmModal';
 import { Toast } from '@/lib/alerts/alerts';
+import { getFriendlyErrorMessage } from '@/lib/errors';
 
 /**
  * CategoryCard — Tarjeta visual de una categoría.
@@ -10,9 +11,17 @@ export default function CategoryCard({ category, onEdit, onDelete }) {
   const [showConfirm, setShowConfirm] = useState(false);
   const isSystem = category.is_system;
 
-  function handleDeleteConfirm() {
-    onDelete(category.id);
-    Toast.show(`Categoría "${category.name}" eliminada`, { type: 'ios', status: 'success' });
+  async function handleDeleteConfirm() {
+    const result = await onDelete(category.id);
+    if (result?.error) {
+      Toast.show(getFriendlyErrorMessage(result.error, 'No se pudo eliminar la categoría.'), {
+        type: 'ios',
+        status: 'error',
+        duration: 4500,
+      });
+    } else {
+      Toast.show(`Categoría "${category.name}" eliminada`, { type: 'ios', status: 'success' });
+    }
   }
 
   return (

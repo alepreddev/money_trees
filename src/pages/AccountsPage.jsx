@@ -6,26 +6,30 @@ import AccountForm from '@/components/AccountForm';
 import Modal from '@/components/Modal';
 import { Toast } from '@/lib/alerts/alerts';
 import { DEFAULT_CURRENCY, formatCurrency } from '@/lib/currency';
+import { getFriendlyErrorMessage } from '@/lib/errors';
 import { emptyAccountTotals } from '@/lib/finance';
 import '@/styles/accounts.css';
 
 /**
- * AccountsPage — Página de gestión de cuentas / billeteras (multimoneda).
+ * AccountsPage — Página de gestión de cuentas / billeteras (multimoneda y archivado).
  */
 export default function AccountsPage() {
   const { preferredCurrency } = useAuth();
   const {
-    accounts,
+    activeAccounts,
+    archivedAccounts,
     loading,
     error,
     totalsByCurrency,
     currencies,
     createAccount,
     updateAccount,
+    toggleArchiveAccount,
     deleteAccount,
   } = useAccounts();
 
   const [selectedCurrency, setSelectedCurrency] = useState(null);
+  const [showArchived, setShowArchived] = useState(false);
   const activeCurrency =
     selectedCurrency && currencies.includes(selectedCurrency)
       ? selectedCurrency
@@ -46,8 +50,9 @@ export default function AccountsPage() {
     const { error: createError } = await createAccount(data);
 
     if (createError) {
-      setFormError(createError.message);
-      Toast.show(createError.message, { type: 'ios', status: 'error' });
+      const msg = getFriendlyErrorMessage(createError, 'No se pudo crear la cuenta.');
+      setFormError(msg);
+      Toast.show(msg, { type: 'ios', status: 'error' });
       setFormLoading(false);
       return;
     }
@@ -66,8 +71,9 @@ export default function AccountsPage() {
     const { error: updateError } = await updateAccount(editingAccount.id, data);
 
     if (updateError) {
-      setFormError(updateError.message);
-      Toast.show(updateError.message, { type: 'ios', status: 'error' });
+      const msg = getFriendlyErrorMessage(updateError, 'No se pudo actualizar la cuenta.');
+      setFormError(msg);
+      Toast.show(msg, { type: 'ios', status: 'error' });
       setFormLoading(false);
       return;
     }
@@ -78,7 +84,11 @@ export default function AccountsPage() {
   }
 
   async function handleDelete(id) {
-    await deleteAccount(id);
+    return deleteAccount(id);
+  }
+
+  async function handleToggleArchive(id, nextIsActive) {
+    return toggleArchiveAccount(id, nextIsActive);
   }
 
   // --- Render ---
@@ -154,8 +164,8 @@ export default function AccountsPage() {
         </article>
       </section>
 
-      {/* Lista de cuentas */}
-      {accounts.length === 0 ? (
+      {/* Lista de cuentas activas */}
+      {activeAccounts.length === 0 && archivedAccounts.length === 0 ? (
         <div className="empty-state">
           <span className="empty-state__icon">🏦</span>
           <h3 className="empty-state__title">No tienes cuentas aún</h3>
@@ -170,19 +180,54 @@ export default function AccountsPage() {
           </button>
         </div>
       ) : (
-        <section className="accounts-grid">
-          {accounts.map((account) => (
-            <AccountCard
-              key={account.id}
-              account={account}
-              onEdit={(acc) => {
-                setFormError(null);
-                setEditingAccount(acc);
-              }}
-              onDelete={handleDelete}
-            />
-          ))}
-        </section>
+        <>
+          {activeAccounts.length > 0 && (
+            <section className="accounts-grid">
+              {activeAccounts.map((account) => (
+                <AccountCard
+                  key={account.id}
+                  account={account}
+                  onEdit={(acc) => {
+                    setFormError(null);
+                    setEditingAccount(acc);
+                  }}
+                  onToggleArchive={handleToggleArchive}
+                  onDelete={handleDelete}
+                />
+              ))}
+            </section>
+          )}
+
+          {archivedAccounts.length > 0 && (
+            <div style={{ marginTop: '2rem' }}>
+              <button
+                type="button"
+                onClick={() => setShowArchived((prev) => !prev)}
+                className={`filter-btn ${showArchived ? 'filter-btn--active' : ''}`}
+                style={{ marginBottom: '1rem' }}
+              >
+                📦 {showArchived ? 'Ocultar' : 'Mostrar'} cuentas archivadas ({archivedAccounts.length})
+              </button>
+
+              {showArchived && (
+                <section className="accounts-grid">
+                  {archivedAccounts.map((account) => (
+                    <AccountCard
+                      key={account.id}
+                      account={account}
+                      onEdit={(acc) => {
+                        setFormError(null);
+                        setEditingAccount(acc);
+                      }}
+                      onToggleArchive={handleToggleArchive}
+                      onDelete={handleDelete}
+                    />
+                  ))}
+                </section>
+              )}
+            </div>
+          )}
+        </>
       )}
 
       {/* Modal: Crear cuenta */}
