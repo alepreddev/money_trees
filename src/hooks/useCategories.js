@@ -1,64 +1,66 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useMemo } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
-import { fetchWithCache, invalidateCache } from '@/lib/cache';
+import { queryKeys } from '@/lib/queryClient';
 
 /**
- * useCategories — Hook para gestionar categorías del usuario (con caché de Fase 2).
+ * useCategories — Hook reactivo (TanStack Query) para gestionar categorías del usuario y del sistema.
  */
 export function useCategories() {
   const { user } = useAuth();
-  const [categories, setCategories] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const queryClient = useQueryClient();
 
-  // --- Fetch categorías con caché (5 min) y deduplicación ---
-  const fetchCategories = useCallback(async (force = false) => {
-    if (!user) return;
+  const query = useQuery({
+    queryKey: queryKeys.categories(user?.id),
+    enabled: Boolean(user?.id),
+    staleTime: 5 * 60 * 1000,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('categories')
+        .select('*')
+        .order('is_system', { ascending: false })
+        .order('name', { ascending: true });
 
-    setLoading(true);
-    setError(null);
+      if (error) throw error;
+      return data || [];
+    },
+  });
 
-    try {
-      const data = await fetchWithCache(`categories_${user.id}`, async () => {
-        const { data: resData, error: fetchError } = await supabase
-          .from('categories')
-          .select('*')
-          .order('is_system', { ascending: false })
-          .order('name', { ascending: true });
+  const categories = query.data || [];
 
-        if (fetchError) throw fetchError;
-        return resData || [];
-      }, 300000, force);
+  const incomeCategories = useMemo(
+    () => categories.filter((c) => c.type === 'income'),
+    [categories]
+  );
 
-      setCategories(data);
-    } catch (err) {
-      setError(err.message || 'Error al obtener categorías');
-    } finally {
-      setLoading(false);
-    }
-  }, [user]);
+  const expenseCategories = useMemo(
+    () => categories.filter((c) => c.type === 'expense'),
+    [categories]
+  );
 
-  useEffect(() => {
-    fetchCategories();
-  }, [fetchCategories]);
+  const userCategories = useMemo(
+    () => categories.filter((c) => !c.is_system),
+    [categories]
+  );
 
-  // --- Filtros derivados ---
-  const incomeCategories = categories.filter((c) => c.type === 'income');
-  const expenseCategories = categories.filter((c) => c.type === 'expense');
-  const userCategories = categories.filter((c) => !c.is_system);
+  async function invalidateRelated() {
+    if (!user?.id) return;
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.categories(user.id) }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.dashboard(user.id) }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.budgetsAll(user.id) }),
+    ]);
+  }
 
-  // --- Crear categoría ---
   async function createCategory({ name, type, icon = '📋', color = '#8b5cf6' }) {
-    setError(null);
+    if (!user) return { data: null, error: { message: 'No autenticado' } };
 
     if (!['income', 'expense'].includes(type)) {
-      const msg = 'El tipo de categoría debe ser "income" o "expense".';
-      setError(msg);
-      return { data: null, error: { message: msg } };
+      return { data: null, error: { message: 'El tipo de categoría debe ser "income" o "expense".' } };
     }
 
-    const { data, error: insertError } = await supabase
+    const { data, error } = await supabase
       .from('categories')
       .insert({
         user_id: user.id,
@@ -71,22 +73,17 @@ export function useCategories() {
       .select()
       .single();
 
-    if (insertError) {
-      setError(insertError.message);
-      return { data: null, error: insertError };
-    }
+    if (error) return { data: null, error };
 
-    invalidateCache('categories_');
-    invalidateCache('dashboard_');
-    setCategories((prev) => [...prev, data]);
+    queryClient.setQueryData(queryKeys.categories(user.id), (prev = []) => [...prev, data]);
+    await invalidateRelated();
     return { data, error: null };
   }
 
-  // --- Actualizar categoría ---
   async function updateCategory(id, updates) {
-    setError(null);
+    if (!user) return { data: null, error: { message: 'No autenticado' } };
 
-    const { data, error: updateError } = await supabase
+    const { data, error } = await supabase
       .from('categories')
       .update(updates)
       .eq('id', id)
@@ -95,38 +92,31 @@ export function useCategories() {
       .select()
       .single();
 
-    if (updateError) {
-      setError(updateError.message);
-      return { data: null, error: updateError };
-    }
+    if (error) return { data: null, error };
 
-    invalidateCache('categories_');
-    invalidateCache('dashboard_');
-    setCategories((prev) =>
+    queryClient.setQueryData(queryKeys.categories(user.id), (prev = []) =>
       prev.map((cat) => (cat.id === id ? data : cat))
     );
+    await invalidateRelated();
     return { data, error: null };
   }
 
-  // --- Eliminar categoría ---
   async function deleteCategory(id) {
-    setError(null);
+    if (!user) return { error: { message: 'No autenticado' } };
 
-    const { error: deleteError } = await supabase
+    const { error } = await supabase
       .from('categories')
       .delete()
       .eq('id', id)
       .eq('user_id', user.id)
       .eq('is_system', false);
 
-    if (deleteError) {
-      setError(deleteError.message);
-      return { error: deleteError };
-    }
+    if (error) return { error };
 
-    invalidateCache('categories_');
-    invalidateCache('dashboard_');
-    setCategories((prev) => prev.filter((cat) => cat.id !== id));
+    queryClient.setQueryData(queryKeys.categories(user.id), (prev = []) =>
+      prev.filter((cat) => cat.id !== id)
+    );
+    await invalidateRelated();
     return { error: null };
   }
 
@@ -135,11 +125,11 @@ export function useCategories() {
     incomeCategories,
     expenseCategories,
     userCategories,
-    loading,
-    error,
+    loading: query.isPending,
+    error: query.error?.message || null,
     createCategory,
     updateCategory,
     deleteCategory,
-    refetch: () => fetchCategories(true),
+    refetch: query.refetch,
   };
 }

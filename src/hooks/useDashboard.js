@@ -1,6 +1,8 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useCallback } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
+import { queryKeys } from '@/lib/queryClient';
 import { DEFAULT_CURRENCY, normalizeCurrency, roundMoney } from '@/lib/currency';
 import { MONTH_SHORT_NAMES } from '@/lib/date';
 import { calculateTotalsByCurrency, emptyAccountTotals, getOrderedCurrencies } from '@/lib/finance';
@@ -36,48 +38,29 @@ function buildEmptyCurrencyMetrics(currency, currentMonth, currentYear, now) {
 }
 
 /**
- * useDashboard — Hook central multimoneda para la vista principal del Dashboard.
- *
- * Agrupa métricas financieras estrictamente por moneda (`byCurrency`) sin mezclar divisas 1:1.
- * Unifica las transacciones del mes actual y tendencia de 6 meses en una sola consulta (5 queries totales).
+ * useDashboard — Hook central multimoneda respaldado por TanStack Query.
+ * Evita disparar 5 consultas en cada navegación de vuelta al Dashboard y se invalida
+ * automáticamente al crear/editar cuentas, transacciones, presupuestos o metas.
  */
 export function useDashboard() {
   const { user, preferredCurrency } = useAuth();
-  const [data, setData] = useState({
-    currencies: [preferredCurrency || DEFAULT_CURRENCY],
-    byCurrency: {},
-    recentTransactions: [],
-    savingGoalsProgress: [],
-  });
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
 
-  const fetchDashboardData = useCallback(async () => {
-    if (!user) return;
-    setLoading(true);
-    setError(null);
+  const query = useQuery({
+    queryKey: queryKeys.dashboard(user?.id),
+    enabled: Boolean(user?.id),
+    staleTime: 60 * 1000,
+    queryFn: async () => {
+      const now = new Date();
+      const currentMonth = now.getMonth() + 1;
+      const currentYear = now.getFullYear();
+      const currentMonthKey = `${currentYear}-${String(currentMonth).padStart(2, '0')}`;
 
-    const now = new Date();
-    const currentMonth = now.getMonth() + 1;
-    const currentYear = now.getFullYear();
-    const currentMonthKey = `${currentYear}-${String(currentMonth).padStart(2, '0')}`;
+      const sixMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 5, 1);
+      const startDateTrend = `${sixMonthsAgo.getFullYear()}-${String(sixMonthsAgo.getMonth() + 1).padStart(2, '0')}-01`;
 
-    // Rango últimos 6 meses (incluye el mes actual)
-    const sixMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 5, 1);
-    const startDateTrend = `${sixMonthsAgo.getFullYear()}-${String(sixMonthsAgo.getMonth() + 1).padStart(2, '0')}-01`;
-
-    try {
-      const [
-        accountsRes,
-        trendTxRes,
-        recentTxRes,
-        goalsRes,
-        budgetsRes,
-      ] = await Promise.all([
-        // 1. Cuentas
+      const [accountsRes, trendTxRes, recentTxRes, goalsRes, budgetsRes] = await Promise.all([
         supabase.from('accounts').select('*').eq('user_id', user.id),
 
-        // 2. Transacciones de últimos 6 meses (incluye el mes actual, con cuenta/moneda y categoría)
         supabase
           .from('transactions')
           .select(`
@@ -92,7 +75,6 @@ export function useDashboard() {
           .eq('user_id', user.id)
           .gte('transaction_date', startDateTrend),
 
-        // 3. Últimas 5 transacciones (con moneda de origen y destino)
         supabase
           .from('transactions')
           .select(`
@@ -106,7 +88,6 @@ export function useDashboard() {
           .order('created_at', { ascending: false })
           .limit(5),
 
-        // 4. Metas de ahorro
         supabase
           .from('saving_goals')
           .select('*')
@@ -114,7 +95,6 @@ export function useDashboard() {
           .order('is_emergency_fund', { ascending: false })
           .order('created_at', { ascending: false }),
 
-        // 5. Presupuestos del mes actual
         supabase
           .from('budgets')
           .select('*')
@@ -129,32 +109,31 @@ export function useDashboard() {
       if (goalsRes.error) throw goalsRes.error;
       if (budgetsRes.error) throw budgetsRes.error;
 
-      const accounts = accountsRes.data || [];
+      const allAccounts = accountsRes.data || [];
+      const activeAccounts = allAccounts.filter((a) => a.is_active !== false);
       const trendTx = trendTxRes.data || [];
       const recentTx = recentTxRes.data || [];
       const goals = goalsRes.data || [];
       const budgets = budgetsRes.data || [];
 
       const rawCurrencies = [
-        ...accounts.map((a) => a.currency),
+        ...activeAccounts.map((a) => a.currency),
         ...trendTx.map((t) => t.account?.currency),
         ...budgets.map((b) => b.currency),
       ];
       const currencies = getOrderedCurrencies(rawCurrencies, preferredCurrency);
 
-      const totalsByCurrency = calculateTotalsByCurrency(accounts);
+      const totalsByCurrency = calculateTotalsByCurrency(activeAccounts);
       const byCurrency = {};
 
       for (const cur of currencies) {
-        // --- 1. Net Worth y Top Accounts en esta moneda ---
-        const curAccounts = accounts.filter(
+        const curAccounts = activeAccounts.filter(
           (a) => normalizeCurrency(a.currency, preferredCurrency) === cur
         );
         const topAccounts = [...curAccounts]
           .sort((a, b) => Number(b.balance) - Number(a.balance))
           .slice(0, 5);
 
-        // --- 2 y 3. Resumen del mes, gastos por categoría y evolución 6 meses ---
         const trendMap = {};
         for (let i = 5; i >= 0; i--) {
           const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
@@ -223,7 +202,6 @@ export function useDashboard() {
 
         const monthlyTrend = Object.values(trendMap);
 
-        // --- 4. Salud Presupuestaria en esta moneda ---
         const curBudgets = budgets.filter(
           (b) => normalizeCurrency(b.currency, preferredCurrency) === cur
         );
@@ -263,7 +241,6 @@ export function useDashboard() {
         };
       }
 
-      // --- Metas de ahorro (cada una con su propia moneda) ---
       const savingGoalsProgress = goals.map((g) => {
         const current = roundMoney(g.current_amount);
         const target = roundMoney(g.target_amount);
@@ -274,23 +251,21 @@ export function useDashboard() {
         };
       });
 
-      setData({
+      return {
         currencies,
         byCurrency,
         recentTransactions: recentTx,
         savingGoalsProgress,
-      });
-    } catch (err) {
-      console.error('Error fetching dashboard data:', err);
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  }, [user, preferredCurrency]);
+      };
+    },
+  });
 
-  useEffect(() => {
-    fetchDashboardData();
-  }, [fetchDashboardData]);
+  const data = query.data || {
+    currencies: [preferredCurrency || DEFAULT_CURRENCY],
+    byCurrency: {},
+    recentTransactions: [],
+    savingGoalsProgress: [],
+  };
 
   const getMetricsForCurrency = useCallback(
     (currency) => {
@@ -310,8 +285,8 @@ export function useDashboard() {
     getMetricsForCurrency,
     recentTransactions: data.recentTransactions,
     savingGoalsProgress: data.savingGoalsProgress,
-    loading,
-    error,
-    refetch: fetchDashboardData,
+    loading: query.isPending,
+    error: query.error?.message || null,
+    refetch: query.refetch,
   };
 }

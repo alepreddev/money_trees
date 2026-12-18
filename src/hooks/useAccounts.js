@@ -1,66 +1,69 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useMemo } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
-import { fetchWithCache, invalidateCache } from '@/lib/cache';
+import { queryKeys } from '@/lib/queryClient';
 import { DEFAULT_CURRENCY, normalizeCurrency, roundMoney } from '@/lib/currency';
 import { calculateTotalsByCurrency, emptyAccountTotals, getOrderedCurrencies } from '@/lib/finance';
 
 /**
- * useAccounts — Hook para gestionar las cuentas del usuario con soporte multimoneda.
+ * useAccounts — Hook reactivo (TanStack Query) para gestionar cuentas multimoneda y archivado (`is_active`).
  */
 export function useAccounts() {
   const { user, preferredCurrency } = useAuth();
-  const [accounts, setAccounts] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const queryClient = useQueryClient();
 
-  // --- Fetch cuentas con caché (3 min) y deduplicación ---
-  const fetchAccounts = useCallback(async (force = false) => {
-    if (!user) return;
+  const query = useQuery({
+    queryKey: queryKeys.accounts(user?.id),
+    enabled: Boolean(user?.id),
+    staleTime: 3 * 60 * 1000,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('accounts')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: true });
 
-    setLoading(true);
-    setError(null);
+      if (error) throw error;
+      return data || [];
+    },
+  });
 
-    try {
-      const data = await fetchWithCache(`accounts_${user.id}`, async () => {
-        const { data: resData, error: fetchError } = await supabase
-          .from('accounts')
-          .select('*')
-          .eq('user_id', user.id)
-          .order('created_at', { ascending: true });
+  const accounts = query.data || [];
 
-        if (fetchError) throw fetchError;
-        return resData || [];
-      }, 180000, force);
-
-      setAccounts(data);
-    } catch (err) {
-      setError(err.message || 'Error al obtener cuentas');
-    } finally {
-      setLoading(false);
-    }
-  }, [user]);
-
-  useEffect(() => {
-    fetchAccounts();
-  }, [fetchAccounts]);
-
-  // --- Totales contables exactos agrupados por moneda ---
-  const totalsByCurrency = useMemo(
-    () => calculateTotalsByCurrency(accounts),
+  const activeAccounts = useMemo(
+    () => accounts.filter((a) => a.is_active !== false),
     [accounts]
   );
 
-  const currencies = useMemo(
-    () => getOrderedCurrencies(accounts.map((a) => a.currency), preferredCurrency),
-    [accounts, preferredCurrency]
+  const archivedAccounts = useMemo(
+    () => accounts.filter((a) => a.is_active === false),
+    [accounts]
   );
 
-  // Compatibilidad: totales de la moneda prioritaria
+  // Totales contables exactos agrupados por moneda (sobre cuentas activas)
+  const totalsByCurrency = useMemo(
+    () => calculateTotalsByCurrency(activeAccounts),
+    [activeAccounts]
+  );
+
+  const currencies = useMemo(
+    () => getOrderedCurrencies(activeAccounts.map((a) => a.currency), preferredCurrency),
+    [activeAccounts, preferredCurrency]
+  );
+
   const totals = useMemo(
     () => totalsByCurrency[currencies[0]] || emptyAccountTotals(preferredCurrency),
     [totalsByCurrency, currencies, preferredCurrency]
   );
+
+  async function invalidateRelated() {
+    if (!user?.id) return;
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.accounts(user.id) }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.dashboard(user.id) }),
+    ]);
+  }
 
   // --- Crear cuenta ---
   async function createAccount({
@@ -71,9 +74,9 @@ export function useAccounts() {
     icon = '💰',
     color = '#6366f1',
   }) {
-    setError(null);
+    if (!user) return { data: null, error: { message: 'No autenticado' } };
 
-    const { data, error: insertError } = await supabase
+    const { data, error } = await supabase
       .from('accounts')
       .insert({
         user_id: user.id,
@@ -83,24 +86,21 @@ export function useAccounts() {
         currency: normalizeCurrency(currency, preferredCurrency),
         icon,
         color,
+        is_active: true,
       })
       .select()
       .single();
 
-    if (insertError) {
-      setError(insertError.message);
-      return { data: null, error: insertError };
-    }
+    if (error) return { data: null, error };
 
-    invalidateCache('accounts_');
-    invalidateCache('dashboard_');
-    setAccounts((prev) => [...prev, data]);
+    queryClient.setQueryData(queryKeys.accounts(user.id), (prev = []) => [...prev, data]);
+    await invalidateRelated();
     return { data, error: null };
   }
 
   // --- Actualizar cuenta ---
   async function updateAccount(id, updates) {
-    setError(null);
+    if (!user) return { data: null, error: { message: 'No autenticado' } };
 
     const payload = { ...updates, updated_at: new Date().toISOString() };
     if (payload.currency !== undefined) {
@@ -110,7 +110,7 @@ export function useAccounts() {
       payload.balance = roundMoney(payload.balance);
     }
 
-    const { data, error: updateError } = await supabase
+    const { data, error } = await supabase
       .from('accounts')
       .update(payload)
       .eq('id', id)
@@ -118,50 +118,52 @@ export function useAccounts() {
       .select()
       .single();
 
-    if (updateError) {
-      setError(updateError.message);
-      return { data: null, error: updateError };
-    }
+    if (error) return { data: null, error };
 
-    invalidateCache('accounts_');
-    invalidateCache('dashboard_');
-    setAccounts((prev) =>
+    queryClient.setQueryData(queryKeys.accounts(user.id), (prev = []) =>
       prev.map((acc) => (acc.id === id ? data : acc))
     );
+    await invalidateRelated();
     return { data, error: null };
   }
 
-  // --- Eliminar cuenta ---
-  async function deleteAccount(id) {
-    setError(null);
+  // --- Archivar / Reactivar cuenta (conserva historial contable) ---
+  async function toggleArchiveAccount(id, nextIsActive) {
+    return updateAccount(id, { is_active: Boolean(nextIsActive) });
+  }
 
-    const { error: deleteError } = await supabase
+  // --- Eliminar cuenta (protegida por ON DELETE RESTRICT si tiene historial) ---
+  async function deleteAccount(id) {
+    if (!user) return { error: { message: 'No autenticado' } };
+
+    const { error } = await supabase
       .from('accounts')
       .delete()
       .eq('id', id)
       .eq('user_id', user.id);
 
-    if (deleteError) {
-      setError(deleteError.message);
-      return { error: deleteError };
-    }
+    if (error) return { error };
 
-    invalidateCache('accounts_');
-    invalidateCache('dashboard_');
-    setAccounts((prev) => prev.filter((acc) => acc.id !== id));
+    queryClient.setQueryData(queryKeys.accounts(user.id), (prev = []) =>
+      prev.filter((acc) => acc.id !== id)
+    );
+    await invalidateRelated();
     return { error: null };
   }
 
   return {
     accounts,
-    loading,
-    error,
+    activeAccounts,
+    archivedAccounts,
+    loading: query.isPending,
+    error: query.error?.message || null,
     totals,
     totalsByCurrency,
     currencies,
     createAccount,
     updateAccount,
+    toggleArchiveAccount,
     deleteAccount,
-    refetch: () => fetchAccounts(true),
+    refetch: query.refetch,
   };
 }

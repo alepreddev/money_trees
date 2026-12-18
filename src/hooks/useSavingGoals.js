@@ -1,48 +1,47 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
+import { queryKeys } from '@/lib/queryClient';
 import { DEFAULT_CURRENCY, normalizeCurrency, roundMoney } from '@/lib/currency';
 
 /**
- * useSavingGoals — Hook para gestionar metas de ahorro y fondo de emergencia (multimoneda + aportes atómicos).
+ * useSavingGoals — Hook reactivo (TanStack Query) para metas de ahorro y fondo de emergencia.
  */
 export function useSavingGoals() {
   const { user, preferredCurrency } = useAuth();
-  const [goals, setGoals] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const queryClient = useQueryClient();
 
-  const fetchGoals = useCallback(async () => {
-    if (!user) return;
-    setLoading(true);
-    setError(null);
-
-    try {
-      const { data, error: err } = await supabase
+  const query = useQuery({
+    queryKey: queryKeys.savingGoals(user?.id),
+    enabled: Boolean(user?.id),
+    staleTime: 2 * 60 * 1000,
+    queryFn: async () => {
+      const { data, error } = await supabase
         .from('saving_goals')
         .select('*')
         .eq('user_id', user.id)
         .order('is_emergency_fund', { ascending: false })
         .order('created_at', { ascending: false });
 
-      if (err) throw err;
-      setGoals(data || []);
-    } catch (err) {
-      console.error('Error fetching saving goals:', err);
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  }, [user]);
+      if (error) throw error;
+      return data || [];
+    },
+  });
 
-  useEffect(() => {
-    fetchGoals();
-  }, [fetchGoals]);
+  const goals = query.data || [];
+
+  async function invalidateRelated() {
+    if (!user?.id) return;
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.savingGoals(user.id) }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.dashboard(user.id) }),
+    ]);
+  }
 
   async function createGoal(data) {
     if (!user) return { error: { message: 'No autenticado' } };
 
-    const { data: created, error: createErr } = await supabase
+    const { data: created, error } = await supabase
       .from('saving_goals')
       .insert([
         {
@@ -60,16 +59,13 @@ export function useSavingGoals() {
       .select()
       .single();
 
-    if (!createErr && created) {
-      setGoals((prev) => [created, ...prev]);
+    if (!error && created) {
+      queryClient.setQueryData(queryKeys.savingGoals(user.id), (prev = []) => [created, ...prev]);
+      await invalidateRelated();
     }
-    return { data: created, error: createErr };
+    return { data: created, error };
   }
 
-  /**
-   * Actualización parcial segura: solo envía los campos presentes en `data`,
-   * evitando sobrescribir `target_date` u otras columnas no incluidas.
-   */
   async function updateGoal(id, data) {
     if (!user) return { error: { message: 'No autenticado' } };
 
@@ -94,7 +90,7 @@ export function useSavingGoals() {
       payload.is_emergency_fund = Boolean(data.is_emergency_fund);
     }
 
-    const { data: updated, error: updateErr } = await supabase
+    const { data: updated, error } = await supabase
       .from('saving_goals')
       .update(payload)
       .eq('id', id)
@@ -102,55 +98,60 @@ export function useSavingGoals() {
       .select()
       .single();
 
-    if (!updateErr && updated) {
-      setGoals((prev) => prev.map((g) => (g.id === id ? updated : g)));
+    if (!error && updated) {
+      queryClient.setQueryData(queryKeys.savingGoals(user.id), (prev = []) =>
+        prev.map((g) => (g.id === id ? updated : g))
+      );
+      await invalidateRelated();
     }
-    return { data: updated, error: updateErr };
+    return { data: updated, error };
   }
 
-  /**
-   * Aporte atómico vía RPC en PostgreSQL: evita condiciones de carrera
-   * y preserva intacta la fecha límite (`target_date`).
-   */
   async function addContribution(id, amountDelta) {
     if (!user) return { error: { message: 'No autenticado' } };
 
-    const { data: rpcData, error: rpcErr } = await supabase.rpc('contribute_to_saving_goal', {
+    const { data: rpcData, error } = await supabase.rpc('contribute_to_saving_goal', {
       p_goal_id: id,
       p_delta: roundMoney(amountDelta),
     });
 
     const updated = Array.isArray(rpcData) ? rpcData[0] : rpcData;
 
-    if (!rpcErr && updated) {
-      setGoals((prev) => prev.map((g) => (g.id === id ? updated : g)));
+    if (!error && updated) {
+      queryClient.setQueryData(queryKeys.savingGoals(user.id), (prev = []) =>
+        prev.map((g) => (g.id === id ? updated : g))
+      );
+      await invalidateRelated();
     }
-    return { data: updated, error: rpcErr };
+    return { data: updated, error };
   }
 
   async function deleteGoal(id) {
     if (!user) return { error: { message: 'No autenticado' } };
 
-    const { error: delErr } = await supabase
+    const { error } = await supabase
       .from('saving_goals')
       .delete()
       .eq('id', id)
       .eq('user_id', user.id);
 
-    if (!delErr) {
-      setGoals((prev) => prev.filter((g) => g.id !== id));
+    if (!error) {
+      queryClient.setQueryData(queryKeys.savingGoals(user.id), (prev = []) =>
+        prev.filter((g) => g.id !== id)
+      );
+      await invalidateRelated();
     }
-    return { error: delErr };
+    return { error };
   }
 
   return {
     goals,
-    loading,
-    error,
+    loading: query.isPending,
+    error: query.error?.message || null,
     createGoal,
     updateGoal,
     addContribution,
     deleteGoal,
-    refetch: fetchGoals,
+    refetch: query.refetch,
   };
 }
