@@ -1,54 +1,53 @@
 import { useState } from 'react';
+import { Banknote, CreditCard, Landmark, PiggyBank } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { SUPPORTED_CURRENCIES } from '@/lib/currency';
+import { ACCOUNT_ICON_KEYS, resolveIconKey } from '@/lib/icons';
 import { sanitizeText, validateAmount } from '@/lib/validators';
-import { Toast } from '@/lib/alerts/alerts';
+import { Toast } from '@/lib/toast';
+import { Button } from '@/components/ui/button';
+import { Input, Label } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { IconPicker } from '@/components/ui/entity-icon';
+import { cn } from '@/lib/utils';
 
-/**
- * Tipos de cuenta disponibles con su metadata.
- */
 const ACCOUNT_TYPES = [
-  { value: 'cash', label: 'Efectivo', icon: '💵', description: 'Dinero en mano' },
-  { value: 'checking', label: 'Cuenta Corriente', icon: '🏦', description: 'Cuenta bancaria principal' },
-  { value: 'savings', label: 'Ahorro', icon: '🐷', description: 'Cuenta de ahorros' },
-  { value: 'credit_card', label: 'Tarjeta de Crédito', icon: '💳', description: 'Línea de crédito (permite deuda)' },
+  { value: 'cash', label: 'Efectivo', iconKey: 'banknote', Icon: Banknote, description: 'Dinero en mano' },
+  { value: 'checking', label: 'Cuenta Corriente', iconKey: 'landmark', Icon: Landmark, description: 'Cuenta bancaria principal' },
+  { value: 'savings', label: 'Ahorro', iconKey: 'piggy-bank', Icon: PiggyBank, description: 'Cuenta de ahorros' },
+  { value: 'credit_card', label: 'Tarjeta de Crédito', iconKey: 'credit-card', Icon: CreditCard, description: 'Línea de crédito (permite deuda)' },
 ];
 
-/**
- * Iconos disponibles para selección rápida.
- */
-const AVAILABLE_ICONS = ['💵', '🏦', '🐷', '💳', '💰', '🪙', '💎', '📦', '🏠', '🚗'];
-
-/**
- * AccountForm — Formulario para crear/editar una cuenta.
- *
- * Props:
- * - onSubmit(data): Callback con los datos del formulario
- * - initialData: Datos iniciales para edición (opcional)
- * - loading: Estado de carga externo
- * - onCancel: Callback para cancelar
- */
 export default function AccountForm({ onSubmit, initialData = null, loading = false, onCancel }) {
   const { preferredCurrency } = useAuth();
   const [name, setName] = useState(initialData?.name || '');
   const [type, setType] = useState(initialData?.type || 'checking');
   const [balance, setBalance] = useState(initialData?.balance?.toString() || '0');
   const [currency, setCurrency] = useState(initialData?.currency || preferredCurrency || 'USD');
-  const [icon, setIcon] = useState(initialData?.icon || '🏦');
-  const [color, setColor] = useState(initialData?.color || '#6366f1');
+  const [icon, setIcon] = useState(() => resolveIconKey(initialData?.icon, 'landmark'));
 
   function handleSubmit(e) {
     e.preventDefault();
 
     const nameVal = sanitizeText(name, { maxLen: 50, fieldName: 'El nombre de la cuenta' });
     if (!nameVal.isValid) {
-      Toast.show(nameVal.error, { type: 'ios', status: 'error' });
+      Toast.show(nameVal.error, { status: 'error' });
       return;
     }
 
-    const balanceVal = validateAmount(balance, { allowZero: true, allowNegative: true, fieldName: 'El saldo inicial' });
+    const balanceVal = validateAmount(balance, {
+      allowZero: true,
+      allowNegative: true,
+      fieldName: 'El saldo inicial',
+    });
     if (!balanceVal.isValid) {
-      Toast.show(balanceVal.error, { type: 'ios', status: 'error' });
+      Toast.show(balanceVal.error, { status: 'error' });
       return;
     }
 
@@ -58,126 +57,117 @@ export default function AccountForm({ onSubmit, initialData = null, loading = fa
       balance: balanceVal.value,
       currency,
       icon,
-      color,
+      color: initialData?.color || '#18181b',
     });
   }
 
   return (
-    <form onSubmit={handleSubmit} className="entity-form">
+    <form onSubmit={handleSubmit} className="space-y-4">
       {/* Nombre */}
-      <div className="entity-form__field">
-        <label htmlFor="account-name" className="entity-form__label">
-          Nombre de la cuenta
-        </label>
-        <input
+      <div className="space-y-1.5">
+        <Label htmlFor="account-name">Nombre de la cuenta</Label>
+        <Input
           id="account-name"
           type="text"
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Ej: Banco Principal"
           required
-          className="entity-form__input"
         />
       </div>
 
       {/* Tipo de cuenta */}
-      <div className="entity-form__field">
-        <label className="entity-form__label">Tipo de cuenta</label>
-        <div className="entity-form__options">
-          {ACCOUNT_TYPES.map((accountType) => (
-            <button
-              key={accountType.value}
-              type="button"
-              onClick={() => {
-                setType(accountType.value);
-                setIcon(accountType.icon);
-              }}
-              className={`entity-form__option ${type === accountType.value ? 'entity-form__option--active' : ''}`}
-            >
-              <span className="entity-form__option-icon">{accountType.icon}</span>
-              <span className="entity-form__option-label">{accountType.label}</span>
-              <span className="entity-form__option-desc">{accountType.description}</span>
-            </button>
-          ))}
+      <div className="space-y-1.5">
+        <Label>Tipo de cuenta</Label>
+        <div className="grid grid-cols-2 gap-2">
+          {ACCOUNT_TYPES.map((item) => {
+            const Icon = item.Icon;
+            const isSelected = type === item.value;
+            return (
+              <button
+                key={item.value}
+                type="button"
+                onClick={() => {
+                  setType(item.value);
+                  setIcon(item.iconKey);
+                }}
+                className={cn(
+                  'flex flex-col items-start gap-1 rounded-lg border p-3 text-left transition-all cursor-pointer',
+                  isSelected
+                    ? 'border-app-accent-border bg-app-accent-subtle text-foreground'
+                    : 'border-border bg-background hover:bg-muted/50 text-foreground dark:bg-zinc-950/60'
+                )}
+              >
+                <div className="flex items-center gap-2">
+                  <Icon
+                    className={cn('size-4', isSelected ? 'text-app-accent-text' : 'text-muted-foreground')}
+                    strokeWidth={1.75}
+                  />
+                  <span className="text-xs font-semibold">{item.label}</span>
+                </div>
+                <span className="text-[11px] text-muted-foreground">{item.description}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      {/* Balance inicial */}
-      <div className="entity-form__field">
-        <label htmlFor="account-balance" className="entity-form__label">
+      {/* Moneda y Balance */}
+      <div className="space-y-1.5">
+        <Label htmlFor="account-balance">
           {initialData ? 'Balance actual' : 'Balance inicial'}
-        </label>
-        <div className="entity-form__input-group">
-          <select
-            value={currency}
-            onChange={(e) => setCurrency(e.target.value)}
-            className="entity-form__select entity-form__select--small"
-            aria-label="Moneda"
-          >
-            {SUPPORTED_CURRENCIES.map((cur) => (
-              <option key={cur.code} value={cur.code}>
-                {cur.code}
-              </option>
-            ))}
-          </select>
-          <input
+        </Label>
+        <div className="flex gap-2">
+          <Select value={currency} onValueChange={setCurrency}>
+            <SelectTrigger className="w-28 shrink-0" aria-label="Moneda">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {SUPPORTED_CURRENCIES.map((cur) => (
+                <SelectItem key={cur.code} value={cur.code}>
+                  {cur.code}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Input
             id="account-balance"
             type="number"
             step="0.01"
             value={balance}
             onChange={(e) => setBalance(e.target.value)}
             placeholder="0.00"
-            className="entity-form__input"
+            className="tabular-nums"
           />
         </div>
         {type === 'credit_card' && (
-          <p className="entity-form__hint">
+          <p className="text-[11px] text-muted-foreground">
             Para tarjetas de crédito: ingresa 0 si no tienes deuda, o un número negativo si debes.
           </p>
         )}
       </div>
 
-      {/* Icono */}
-      <div className="entity-form__field">
-        <label className="entity-form__label">Icono</label>
-        <div className="entity-form__icon-grid">
-          {AVAILABLE_ICONS.map((emoji) => (
-            <button
-              key={emoji}
-              type="button"
-              onClick={() => setIcon(emoji)}
-              className={`entity-form__icon-btn ${icon === emoji ? 'entity-form__icon-btn--active' : ''}`}
-            >
-              {emoji}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Color */}
-      <div className="entity-form__field">
-        <label htmlFor="account-color" className="entity-form__label">
-          Color
-        </label>
-        <input
-          id="account-color"
-          type="color"
-          value={color}
-          onChange={(e) => setColor(e.target.value)}
-          className="entity-form__color"
+      {/* Icono monocromático */}
+      <div className="space-y-1.5">
+        <Label>Icono</Label>
+        <IconPicker
+          options={ACCOUNT_ICON_KEYS}
+          value={icon}
+          onChange={setIcon}
+          fallback="landmark"
         />
       </div>
 
-      {/* Botones */}
-      <div className="entity-form__actions">
+      {/* Acciones */}
+      <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
         {onCancel && (
-          <button type="button" onClick={onCancel} className="entity-form__btn entity-form__btn--secondary">
+          <Button type="button" variant="outline" onClick={onCancel} disabled={loading}>
             Cancelar
-          </button>
+          </Button>
         )}
-        <button type="submit" disabled={loading || !name.trim()} className="entity-form__btn entity-form__btn--primary">
+        <Button type="submit" disabled={loading || !name.trim()}>
           {loading ? 'Guardando...' : initialData ? 'Actualizar' : 'Crear cuenta'}
-        </button>
+        </Button>
       </div>
     </form>
   );

@@ -1,25 +1,29 @@
 import { useState, useEffect, useMemo } from 'react';
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight } from 'lucide-react';
 import { useAccounts } from '@/hooks/useAccounts';
 import { useCategories } from '@/hooks/useCategories';
 import { DEFAULT_CURRENCY, getCurrencySymbol, normalizeCurrency } from '@/lib/currency';
 import { getLocalDateISO } from '@/lib/date';
 import { validateAmount, sanitizeText, validateDate, validateTransfer } from '@/lib/validators';
-import { Toast } from '@/lib/alerts/alerts';
+import { Toast } from '@/lib/toast';
+import { Button } from '@/components/ui/button';
+import { Input, Label } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { EntityIcon } from '@/components/ui/entity-icon';
+import { cn } from '@/lib/utils';
 
-/**
- * TransactionForm — Formulario unificado de transacción rápida (Fricción Cero).
- *
- * Lógica condicional:
- * - income/expense → muestra selector de categoría, oculta cuenta destino
- * - transfer → muestra cuenta destino, oculta categoría
- *
- * Props:
- * - onSubmit(data): Callback con datos validados
- * - loading: Estado de carga
- * - onCancel: Callback cancelar (opcional)
- * - defaultType: Tipo preseleccionado ('income', 'expense', 'transfer')
- */
-export default function TransactionForm({ onSubmit, loading = false, onCancel, defaultType = 'expense' }) {
+export default function TransactionForm({
+  onSubmit,
+  loading = false,
+  onCancel,
+  defaultType = 'expense',
+}) {
   const { activeAccounts: accounts } = useAccounts();
   const { incomeCategories, expenseCategories } = useCategories();
 
@@ -29,11 +33,8 @@ export default function TransactionForm({ onSubmit, loading = false, onCancel, d
   const [toAccountId, setToAccountId] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [description, setDescription] = useState('');
-  const [transactionDate, setTransactionDate] = useState(
-    () => getLocalDateISO()
-  );
+  const [transactionDate, setTransactionDate] = useState(() => getLocalDateISO());
 
-  // Categorías según el tipo seleccionado
   const availableCategories = type === 'income' ? incomeCategories : expenseCategories;
 
   const selectedAccount = useMemo(
@@ -43,7 +44,6 @@ export default function TransactionForm({ onSubmit, loading = false, onCancel, d
 
   const selectedCurrency = normalizeCurrency(selectedAccount?.currency, DEFAULT_CURRENCY);
 
-  // Cuentas destino: excluir origen y exigir misma moneda para evitar corrupción 1:1
   const destinationAccounts = useMemo(
     () =>
       accounts.filter(
@@ -54,20 +54,17 @@ export default function TransactionForm({ onSubmit, loading = false, onCancel, d
     [accounts, accountId, selectedCurrency]
   );
 
-  // Pre-seleccionar primera cuenta disponible
   useEffect(() => {
     if (accounts.length > 0 && !accountId) {
       setAccountId(accounts[0].id);
     }
   }, [accounts, accountId]);
 
-  // Reset categoría cuando cambia el tipo
   useEffect(() => {
     setCategoryId('');
     setToAccountId('');
   }, [type]);
 
-  // Limpiar cuenta destino si cambia la cuenta origen y ya no coincide moneda
   useEffect(() => {
     if (toAccountId && !destinationAccounts.some((a) => a.id === toAccountId)) {
       setToAccountId('');
@@ -77,15 +74,14 @@ export default function TransactionForm({ onSubmit, loading = false, onCancel, d
   async function handleSubmit(e) {
     e.preventDefault();
 
-    // Validaciones estrictas con retroalimentación visual (Fase 1 Plan de Seguridad)
     const amountVal = validateAmount(amount, { fieldName: 'El monto' });
     if (!amountVal.isValid) {
-      Toast.show(amountVal.error, { type: 'ios', status: 'error' });
+      Toast.show(amountVal.error, { status: 'error' });
       return;
     }
 
     if (!accountId) {
-      Toast.show('Debes seleccionar una cuenta de origen.', { type: 'ios', status: 'error' });
+      Toast.show('Debes seleccionar una cuenta de origen.', { status: 'error' });
       return;
     }
 
@@ -98,19 +94,17 @@ export default function TransactionForm({ onSubmit, loading = false, onCancel, d
         toAccount?.currency
       );
       if (!transferVal.isValid) {
-        Toast.show(transferVal.error, { type: 'ios', status: 'error' });
+        Toast.show(transferVal.error, { status: 'error' });
         return;
       }
-    } else {
-      if (!categoryId) {
-        Toast.show('Debes seleccionar una categoría para clasificar el movimiento.', { type: 'ios', status: 'error' });
-        return;
-      }
+    } else if (!categoryId) {
+      Toast.show('Debes seleccionar una categoría para clasificar el movimiento.', { status: 'error' });
+      return;
     }
 
     const dateVal = validateDate(transactionDate, { fieldName: 'La fecha de transacción' });
     if (!dateVal.isValid) {
-      Toast.show(dateVal.error, { type: 'ios', status: 'error' });
+      Toast.show(dateVal.error, { status: 'error' });
       return;
     }
 
@@ -118,7 +112,7 @@ export default function TransactionForm({ onSubmit, loading = false, onCancel, d
     if (description && description.trim()) {
       const descVal = sanitizeText(description, { maxLen: 150, fieldName: 'La descripción' });
       if (!descVal.isValid) {
-        Toast.show(descVal.error, { type: 'ios', status: 'error' });
+        Toast.show(descVal.error, { status: 'error' });
         return;
       }
       cleanDesc = descVal.value;
@@ -134,7 +128,6 @@ export default function TransactionForm({ onSubmit, loading = false, onCancel, d
       transaction_date: dateVal.value,
     });
 
-    // Resetear solo si el guardado fue exitoso (preserva datos en caso de error)
     if (result !== false && !result?.error) {
       setAmount('');
       setDescription('');
@@ -144,42 +137,57 @@ export default function TransactionForm({ onSubmit, loading = false, onCancel, d
   }
 
   return (
-    <form onSubmit={handleSubmit} className="transaction-form">
-      {/* === Tipo de transacción === */}
-      <div className="tx-type-selector">
+    <form onSubmit={handleSubmit} className="space-y-4">
+      {/* Selector segmentado de tipo */}
+      <div className="grid grid-cols-3 gap-1 rounded-lg border border-border bg-muted/60 p-1">
         <button
           type="button"
           onClick={() => setType('expense')}
-          className={`tx-type-btn tx-type-btn--expense ${type === 'expense' ? 'tx-type-btn--active' : ''}`}
+          className={cn(
+            'flex items-center justify-center gap-1.5 rounded-md py-2 text-xs font-medium transition-all cursor-pointer',
+            type === 'expense'
+              ? 'bg-background text-expense font-semibold shadow-xs dark:bg-zinc-900'
+              : 'text-muted-foreground hover:text-foreground'
+          )}
         >
-          <span className="tx-type-btn__icon">↓</span>
-          Gasto
+          <ArrowDownLeft className="size-3.5" />
+          <span>Gasto</span>
         </button>
         <button
           type="button"
           onClick={() => setType('income')}
-          className={`tx-type-btn tx-type-btn--income ${type === 'income' ? 'tx-type-btn--active' : ''}`}
+          className={cn(
+            'flex items-center justify-center gap-1.5 rounded-md py-2 text-xs font-medium transition-all cursor-pointer',
+            type === 'income'
+              ? 'bg-background text-income font-semibold shadow-xs dark:bg-zinc-900'
+              : 'text-muted-foreground hover:text-foreground'
+          )}
         >
-          <span className="tx-type-btn__icon">↑</span>
-          Ingreso
+          <ArrowUpRight className="size-3.5" />
+          <span>Ingreso</span>
         </button>
         <button
           type="button"
           onClick={() => setType('transfer')}
-          className={`tx-type-btn tx-type-btn--transfer ${type === 'transfer' ? 'tx-type-btn--active' : ''}`}
+          className={cn(
+            'flex items-center justify-center gap-1.5 rounded-md py-2 text-xs font-medium transition-all cursor-pointer',
+            type === 'transfer'
+              ? 'bg-background text-foreground font-semibold shadow-xs dark:bg-zinc-900'
+              : 'text-muted-foreground hover:text-foreground'
+          )}
         >
-          <span className="tx-type-btn__icon">⇄</span>
-          Transferencia
+          <ArrowLeftRight className="size-3.5" />
+          <span>Transferencia</span>
         </button>
       </div>
 
-      {/* === Monto === */}
-      <div className="tx-amount-field">
-        <label htmlFor="tx-amount" className="entity-form__label">
-          Monto ({selectedCurrency})
-        </label>
-        <div className="tx-amount-input">
-          <span className="tx-amount-input__symbol">{getCurrencySymbol(selectedCurrency)}</span>
+      {/* Monto destacado */}
+      <div className="space-y-1.5">
+        <Label htmlFor="tx-amount">Monto ({selectedCurrency})</Label>
+        <div className="flex items-center gap-2 rounded-xl border border-input bg-background px-3.5 py-2 transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/40 dark:bg-zinc-950/60">
+          <span className="text-xl font-semibold text-muted-foreground select-none">
+            {getCurrencySymbol(selectedCurrency)}
+          </span>
           <input
             id="tx-amount"
             type="number"
@@ -190,130 +198,126 @@ export default function TransactionForm({ onSubmit, loading = false, onCancel, d
             placeholder="0.00"
             required
             autoFocus
-            className="tx-amount-input__field"
+            className="w-full bg-transparent text-2xl font-bold tracking-tight tabular-nums text-foreground outline-none placeholder:text-muted-foreground/60"
+          />
+          <span className="text-xs font-medium text-muted-foreground shrink-0">
+            {selectedCurrency}
+          </span>
+        </div>
+      </div>
+
+      {/* Cuenta origen */}
+      <div className="space-y-1.5">
+        <Label htmlFor="tx-account">{type === 'transfer' ? 'Desde' : 'Cuenta'}</Label>
+        <Select value={accountId || undefined} onValueChange={setAccountId}>
+          <SelectTrigger id="tx-account">
+            <SelectValue placeholder="Selecciona una cuenta" />
+          </SelectTrigger>
+          <SelectContent>
+            {accounts.map((acc) => (
+              <SelectItem key={acc.id} value={acc.id}>
+                <span className="inline-flex items-center gap-2">
+                  <EntityIcon name={acc.icon} fallback="landmark" className="size-3.5" />
+                  <span>{acc.name}</span>
+                  <span className="text-muted-foreground">({acc.currency || 'USD'})</span>
+                </span>
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      {/* Cuenta destino (solo transfers) */}
+      {type === 'transfer' && (
+        <div className="space-y-1.5">
+          <Label htmlFor="tx-to-account">Hacia</Label>
+          <Select
+            value={toAccountId || undefined}
+            onValueChange={setToAccountId}
+            disabled={destinationAccounts.length === 0}
+          >
+            <SelectTrigger id="tx-to-account">
+              <SelectValue placeholder="Selecciona cuenta destino" />
+            </SelectTrigger>
+            <SelectContent>
+              {destinationAccounts.map((acc) => (
+                <SelectItem key={acc.id} value={acc.id}>
+                  <span className="inline-flex items-center gap-2">
+                    <EntityIcon name={acc.icon} fallback="landmark" className="size-3.5" />
+                    <span>{acc.name}</span>
+                    <span className="text-muted-foreground">({acc.currency || 'USD'})</span>
+                  </span>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {selectedAccount && destinationAccounts.length === 0 && (
+            <p className="text-[11px] text-expense">
+              No tienes otra cuenta en {selectedCurrency}. Las transferencias solo están permitidas entre cuentas de la misma moneda.
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* Categoría (solo income/expense) */}
+      {type !== 'transfer' && (
+        <div className="space-y-1.5">
+          <Label htmlFor="tx-category">Categoría</Label>
+          <Select value={categoryId || undefined} onValueChange={setCategoryId}>
+            <SelectTrigger id="tx-category">
+              <SelectValue placeholder="Selecciona categoría" />
+            </SelectTrigger>
+            <SelectContent>
+              {availableCategories.map((cat) => (
+                <SelectItem key={cat.id} value={cat.id}>
+                  <span className="inline-flex items-center gap-2">
+                    <EntityIcon name={cat.icon} fallback="tag" className="size-3.5" />
+                    <span>{cat.name}</span>
+                  </span>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
+
+      {/* Descripción y Fecha */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="space-y-1.5">
+          <Label htmlFor="tx-description">
+            Descripción <span className="text-muted-foreground font-normal">(opcional)</span>
+          </Label>
+          <Input
+            id="tx-description"
+            type="text"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="¿En qué fue?"
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor="tx-date">Fecha</Label>
+          <Input
+            id="tx-date"
+            type="date"
+            value={transactionDate}
+            onChange={(e) => setTransactionDate(e.target.value)}
+            required
           />
         </div>
       </div>
 
-      {/* === Cuenta origen === */}
-      <div className="entity-form__field">
-        <label htmlFor="tx-account" className="entity-form__label">
-          {type === 'transfer' ? 'Desde' : 'Cuenta'}
-        </label>
-        <select
-          id="tx-account"
-          value={accountId}
-          onChange={(e) => setAccountId(e.target.value)}
-          required
-          className="entity-form__select tx-select"
-        >
-          <option value="">Selecciona una cuenta</option>
-          {accounts.map((acc) => (
-            <option key={acc.id} value={acc.id}>
-              {acc.icon} {acc.name} ({acc.currency || 'USD'})
-            </option>
-          ))}
-        </select>
-      </div>
-
-      {/* === Cuenta destino (solo transfers) === */}
-      {type === 'transfer' && (
-        <div className="entity-form__field">
-          <label htmlFor="tx-to-account" className="entity-form__label">
-            Hacia
-          </label>
-          <select
-            id="tx-to-account"
-            value={toAccountId}
-            onChange={(e) => setToAccountId(e.target.value)}
-            required
-            className="entity-form__select tx-select"
-          >
-            <option value="">Selecciona cuenta destino</option>
-            {destinationAccounts.map((acc) => (
-              <option key={acc.id} value={acc.id}>
-                {acc.icon} {acc.name} ({acc.currency || 'USD'})
-              </option>
-            ))}
-          </select>
-          {selectedAccount && destinationAccounts.length === 0 && (
-            <p className="entity-form__hint" style={{ color: 'var(--color-expense)' }}>
-              No tienes otra cuenta en {selectedCurrency}. Las transferencias solo están permitidas entre cuentas de la misma moneda.
-            </p>
-          )}
-          {accountId === toAccountId && toAccountId && (
-            <p className="entity-form__hint" style={{ color: 'var(--color-expense)' }}>
-              La cuenta destino debe ser diferente a la origen.
-            </p>
-          )}
-        </div>
-      )}
-
-      {/* === Categoría (solo income/expense) === */}
-      {type !== 'transfer' && (
-        <div className="entity-form__field">
-          <label htmlFor="tx-category" className="entity-form__label">
-            Categoría
-          </label>
-          <select
-            id="tx-category"
-            value={categoryId}
-            onChange={(e) => setCategoryId(e.target.value)}
-            required
-            className="entity-form__select tx-select"
-          >
-            <option value="">Selecciona categoría</option>
-            {availableCategories.map((cat) => (
-              <option key={cat.id} value={cat.id}>
-                {cat.icon} {cat.name}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
-
-      {/* === Descripción === */}
-      <div className="entity-form__field">
-        <label htmlFor="tx-description" className="entity-form__label">
-          Descripción <span className="entity-form__hint">(opcional)</span>
-        </label>
-        <input
-          id="tx-description"
-          type="text"
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          placeholder="¿En qué fue?"
-          className="entity-form__input"
-        />
-      </div>
-
-      {/* === Fecha === */}
-      <div className="entity-form__field">
-        <label htmlFor="tx-date" className="entity-form__label">Fecha</label>
-        <input
-          id="tx-date"
-          type="date"
-          value={transactionDate}
-          onChange={(e) => setTransactionDate(e.target.value)}
-          required
-          className="entity-form__input"
-        />
-      </div>
-
-      {/* === Botones === */}
-      <div className="entity-form__actions">
+      {/* Botones */}
+      <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
         {onCancel && (
-          <button type="button" onClick={onCancel} className="entity-form__btn entity-form__btn--secondary">
+          <Button type="button" variant="outline" onClick={onCancel} disabled={loading}>
             Cancelar
-          </button>
+          </Button>
         )}
-        <button
-          type="submit"
-          disabled={loading || !amount || !accountId}
-          className="entity-form__btn entity-form__btn--primary"
-        >
+        <Button type="submit" disabled={loading || !amount || !accountId}>
           {loading ? 'Guardando...' : 'Registrar'}
-        </button>
+        </Button>
       </div>
     </form>
   );

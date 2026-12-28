@@ -1,12 +1,15 @@
 import { useState } from 'react';
+import { AlertTriangle, Pencil, Trash2 } from 'lucide-react';
 import ConfirmModal from '@/components/ConfirmModal';
-import { Toast } from '@/lib/alerts/alerts';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Progress } from '@/components/ui/progress';
+import { EntityIcon } from '@/components/ui/entity-icon';
+import { Toast } from '@/lib/toast';
 import { formatCurrency } from '@/lib/currency';
 import { getFriendlyErrorMessage } from '@/lib/errors';
+import { cn } from '@/lib/utils';
 
-/**
- * BudgetCard — Tarjeta visual del estado de un presupuesto mensual por categoría.
- */
 export default function BudgetCard({ budget, onEdit, onDelete }) {
   const [showConfirm, setShowConfirm] = useState(false);
 
@@ -16,90 +19,108 @@ export default function BudgetCard({ budget, onEdit, onDelete }) {
   const isOverBudget = spent > limit;
   const isNearLimit = !isOverBudget && percentage >= 80;
 
-  // Determinar color de la barra
-  let barColor = 'var(--color-income, #10b981)';
-  if (isOverBudget) {
-    barColor = 'var(--color-expense, #ef4444)';
-  } else if (isNearLimit) {
-    barColor = '#f59e0b'; // Naranja / Amarillo
-  }
-
   async function handleDeleteConfirm() {
     const result = await onDelete(budget.id);
     if (result?.error) {
       Toast.show(getFriendlyErrorMessage(result.error, 'No se pudo eliminar el presupuesto.'), {
-        type: 'ios',
         status: 'error',
       });
     } else {
-      Toast.show('Presupuesto eliminado', { type: 'ios', status: 'success' });
+      Toast.show('Presupuesto eliminado', { status: 'success' });
     }
   }
 
   const catName = budget.categories?.name || 'Categoría';
-  const catIcon = budget.categories?.icon || '📊';
-  const catColor = budget.categories?.color || '#6366f1';
+  const catIcon = budget.categories?.icon || 'tag';
 
   return (
     <>
-      <article className="budget-card" style={{ '--budget-color': catColor }}>
-        <div className="budget-card__header">
-          <div className="budget-card__cat">
-            <span className="budget-card__icon" style={{ backgroundColor: `${catColor}20`, color: catColor }}>
-              {catIcon}
-            </span>
-            <span className="budget-card__title">{catName}</span>
+      <article className="flex flex-col gap-4 rounded-xl border border-border bg-card p-5 transition-all hover:border-app-accent-border hover:shadow-sm">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="flex size-10 items-center justify-center rounded-lg border border-border bg-muted/60 text-foreground shrink-0">
+              <EntityIcon name={catIcon} fallback="tag" className="size-4" />
+            </div>
+            <div className="min-w-0">
+              <h4 className="truncate text-sm font-semibold text-foreground">{catName}</h4>
+              <span className="text-[11px] text-muted-foreground">{budget.currency}</span>
+            </div>
           </div>
-          <div className="budget-card__actions">
-            <button
+
+          <div className="flex items-center gap-0.5 shrink-0">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
               onClick={() => onEdit(budget)}
-              className="account-card__btn"
               aria-label={`Editar presupuesto de ${catName}`}
             >
-              ✏️
-            </button>
-            <button
+              <Pencil className="size-3.5" />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
               onClick={() => setShowConfirm(true)}
-              className="account-card__btn account-card__btn--danger"
               aria-label={`Eliminar presupuesto de ${catName}`}
+              className="hover:text-rose-600 hover:bg-rose-500/10"
             >
-              🗑️
-            </button>
+              <Trash2 className="size-3.5" />
+            </Button>
           </div>
         </div>
 
-        <div className="budget-card__numbers">
-          <div className="budget-card__spent">
-            <span className="budget-card__label">Gastado</span>
-            <span className={`budget-card__val ${isOverBudget ? 'text-danger' : ''}`}>
+        <div className="flex items-baseline justify-between gap-2">
+          <div>
+            <span className="block text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+              Gastado
+            </span>
+            <span
+              className={cn(
+                'text-base font-bold tabular-nums',
+                isOverBudget ? 'text-expense' : 'text-foreground'
+              )}
+            >
               {formatCurrency(spent, budget.currency, { showCode: true })}
             </span>
           </div>
-          <div className="budget-card__limit">
-            <span className="budget-card__label">Límite Mensual</span>
-            <span className="budget-card__val">{formatCurrency(limit, budget.currency, { showCode: true })}</span>
+          <div className="text-right">
+            <span className="block text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+              Límite Mensual
+            </span>
+            <span className="text-sm font-semibold tabular-nums text-muted-foreground">
+              {formatCurrency(limit, budget.currency, { showCode: true })}
+            </span>
           </div>
         </div>
 
-        <div className="budget-card__progress-container">
-          <div className="budget-card__progress-bar">
-            <div
-              className="budget-card__progress-fill"
-              style={{
-                width: `${Math.min(100, percentage)}%`,
-                backgroundColor: barColor,
-              }}
-            />
-          </div>
-          <div className="budget-card__percentage">
-            <span style={{ color: barColor, fontWeight: 700 }}>
+        <div className="space-y-2">
+          <Progress
+            value={Math.min(100, percentage)}
+            indicatorClassName={cn(
+              isOverBudget ? 'bg-expense' : isNearLimit ? 'bg-warning' : 'bg-foreground'
+            )}
+          />
+          <div className="flex items-center justify-between text-xs">
+            <span
+              className={cn(
+                'font-semibold tabular-nums',
+                isOverBudget ? 'text-expense' : isNearLimit ? 'text-warning' : 'text-foreground'
+              )}
+            >
               {percentage}%
             </span>
             {isOverBudget && (
-              <span className="budget-card__alert-badge">⚠️ Excedido</span>
+              <Badge variant="expense">
+                <AlertTriangle className="size-3" />
+                <span>Excedido</span>
+              </Badge>
             )}
             {isNearLimit && (
-              <span className="budget-card__alert-badge warning">⚠️ Alerta (&gt;80%)</span>
+              <Badge variant="warning">
+                <AlertTriangle className="size-3" />
+                <span>Alerta (&gt;80%)</span>
+              </Badge>
             )}
           </div>
         </div>
@@ -109,7 +130,7 @@ export default function BudgetCard({ budget, onEdit, onDelete }) {
         isOpen={showConfirm}
         onClose={() => setShowConfirm(false)}
         onConfirm={handleDeleteConfirm}
-        title="¿Eliminar Presupuesto?"
+        title="¿Eliminar presupuesto?"
         message={`¿Estás seguro de eliminar el techo de gasto de "${catName}"? Esto no afectará las transacciones ya registradas.`}
         confirmText="Eliminar"
       />

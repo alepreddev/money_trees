@@ -1,14 +1,18 @@
 import { useState } from 'react';
+import { CheckCircle2, Pencil, Plus, Shield, Trash2 } from 'lucide-react';
 import ConfirmModal from '@/components/ConfirmModal';
 import Modal from '@/components/Modal';
-import { Toast } from '@/lib/alerts/alerts';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Progress } from '@/components/ui/progress';
+import { Input, Label } from '@/components/ui/input';
+import { EntityIcon } from '@/components/ui/entity-icon';
+import { Toast } from '@/lib/toast';
 import { DEFAULT_CURRENCY, formatCurrency, normalizeCurrency } from '@/lib/currency';
 import { getFriendlyErrorMessage } from '@/lib/errors';
 import { validateAmount } from '@/lib/validators';
+import { cn } from '@/lib/utils';
 
-/**
- * SavingGoalCard — Tarjeta visual de una meta de ahorro o hucha virtual.
- */
 export default function SavingGoalCard({ goal, onEdit, onDelete, onContribute }) {
   const [showConfirm, setShowConfirm] = useState(false);
   const [showContributeModal, setShowContributeModal] = useState(false);
@@ -25,11 +29,10 @@ export default function SavingGoalCard({ goal, onEdit, onDelete, onContribute })
     const result = await onDelete(goal.id);
     if (result?.error) {
       Toast.show(getFriendlyErrorMessage(result.error, 'No se pudo eliminar la meta de ahorro.'), {
-        type: 'ios',
         status: 'error',
       });
     } else {
-      Toast.show('Meta de ahorro eliminada', { type: 'ios', status: 'success' });
+      Toast.show('Meta de ahorro eliminada', { status: 'success' });
     }
   }
 
@@ -37,7 +40,7 @@ export default function SavingGoalCard({ goal, onEdit, onDelete, onContribute })
     e.preventDefault();
     const amountVal = validateAmount(contribAmount, { fieldName: 'El aporte' });
     if (!amountVal.isValid) {
-      Toast.show(amountVal.error, { type: 'ios', status: 'warning' });
+      Toast.show(amountVal.error, { status: 'warning' });
       return;
     }
 
@@ -46,11 +49,13 @@ export default function SavingGoalCard({ goal, onEdit, onDelete, onContribute })
     setContribLoading(false);
 
     if (error) {
-      Toast.show(getFriendlyErrorMessage(error, 'No se pudo registrar el aporte.'), { type: 'ios', status: 'error' });
+      Toast.show(getFriendlyErrorMessage(error, 'No se pudo registrar el aporte.'), {
+        status: 'error',
+      });
     } else {
       Toast.show(
-        `¡Aporte de ${formatCurrency(amountVal.value, goalCurrency, { showCode: true })} registrado exitosamente!`,
-        { type: 'ios', status: 'success' }
+        `¡Aporte de ${formatCurrency(amountVal.value, goalCurrency, { showCode: true })} registrado!`,
+        { status: 'success' }
       );
       setShowContributeModal(false);
       setContribAmount('');
@@ -59,104 +64,125 @@ export default function SavingGoalCard({ goal, onEdit, onDelete, onContribute })
 
   return (
     <>
-      <article className={`goal-card ${goal.is_emergency_fund ? 'goal-card--emergency' : ''}`} style={{ '--goal-color': goal.color }}>
-        <div className="goal-card__header">
-          <div className="goal-card__title-group">
-            <span className="goal-card__icon" style={{ backgroundColor: `${goal.color}20` }}>
-              {goal.icon}
-            </span>
-            <div>
-              <h4 className="goal-card__name">
-                {goal.name}
-                {goal.is_emergency_fund && (
-                  <span className="emergency-badge">🛡️ Fondo de Emergencia</span>
+      <article
+        className={cn(
+          'flex flex-col justify-between gap-4 rounded-xl border bg-card p-5 transition-all hover:border-app-accent-border hover:shadow-sm',
+          goal.is_emergency_fund ? 'border-foreground/40' : 'border-border'
+        )}
+      >
+        <div className="space-y-4">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="flex size-10 items-center justify-center rounded-lg border border-border bg-muted/60 text-foreground shrink-0">
+                <EntityIcon name={goal.icon} fallback="target" className="size-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <h4 className="truncate text-sm font-semibold text-foreground">{goal.name}</h4>
+                  {goal.is_emergency_fund && (
+                    <Badge variant="default" className="gap-1">
+                      <Shield className="size-2.5" />
+                      <span>Emergencia</span>
+                    </Badge>
+                  )}
+                </div>
+                {goal.target_date && (
+                  <span className="text-[11px] text-muted-foreground">
+                    Fecha límite: {goal.target_date}
+                  </span>
                 )}
-              </h4>
-              {goal.target_date && (
-                <span className="goal-card__date">Meta: {goal.target_date}</span>
-              )}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-0.5 shrink-0">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                onClick={() => onEdit(goal)}
+                aria-label={`Editar ${goal.name}`}
+              >
+                <Pencil className="size-3.5" />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                onClick={() => setShowConfirm(true)}
+                aria-label={`Eliminar ${goal.name}`}
+                className="hover:text-rose-600 hover:bg-rose-500/10"
+              >
+                <Trash2 className="size-3.5" />
+              </Button>
             </div>
           </div>
 
-          <div className="goal-card__actions">
-            <button
-              onClick={() => onEdit(goal)}
-              className="account-card__btn"
-              aria-label={`Editar ${goal.name}`}
-            >
-              ✏️
-            </button>
-            <button
-              onClick={() => setShowConfirm(true)}
-              className="account-card__btn account-card__btn--danger"
-              aria-label={`Eliminar ${goal.name}`}
-            >
-              🗑️
-            </button>
+          <div className="flex items-baseline justify-between gap-2">
+            <div>
+              <span className="block text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+                Acumulado
+              </span>
+              <span className="text-base font-bold tabular-nums text-foreground">
+                {formatCurrency(current, goalCurrency, { showCode: true })}
+              </span>
+            </div>
+            <div className="text-right">
+              <span className="block text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+                Objetivo
+              </span>
+              <span className="text-sm font-semibold tabular-nums text-muted-foreground">
+                {formatCurrency(target, goalCurrency, { showCode: true })}
+              </span>
+            </div>
           </div>
-        </div>
 
-        <div className="goal-card__numbers">
-          <div>
-            <span className="goal-card__label">Acumulado</span>
-            <span className="goal-card__current">{formatCurrency(current, goalCurrency, { showCode: true })}</span>
-          </div>
-          <div style={{ textAlign: 'right' }}>
-            <span className="goal-card__label">Objetivo</span>
-            <span className="goal-card__target">{formatCurrency(target, goalCurrency, { showCode: true })}</span>
-          </div>
-        </div>
-
-        <div className="goal-card__progress">
-          <div className="budget-card__progress-bar">
-            <div
-              className="budget-card__progress-fill"
-              style={{
-                width: `${percentage}%`,
-                backgroundColor: isCompleted ? '#10b981' : goal.color,
-              }}
+          <div className="space-y-2">
+            <Progress
+              value={percentage}
+              indicatorClassName={isCompleted ? 'bg-income' : 'bg-foreground'}
             />
-          </div>
-          <div className="goal-card__meta">
-            <span>{percentage}% Completado</span>
-            {isCompleted ? (
-              <span style={{ color: '#10b981', fontWeight: 700 }}>🎉 ¡Meta Alcanzada!</span>
-            ) : (
-              <span>Faltan {formatCurrency(Math.max(0, target - current), goalCurrency, { showCode: true })}</span>
-            )}
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span className="font-medium tabular-nums text-foreground">{percentage}% completado</span>
+              {isCompleted ? (
+                <span className="inline-flex items-center gap-1 font-semibold text-income">
+                  <CheckCircle2 className="size-3.5" />
+                  <span>Meta alcanzada</span>
+                </span>
+              ) : (
+                <span className="tabular-nums">
+                  Faltan {formatCurrency(Math.max(0, target - current), goalCurrency, { showCode: true })}
+                </span>
+              )}
+            </div>
           </div>
         </div>
 
-        <div className="goal-card__footer">
-          <button
-            type="button"
-            onClick={() => setShowContributeModal(true)}
-            className="entity-form__btn entity-form__btn--primary"
-            style={{ width: '100%' }}
-          >
-            ＋ Aportar a la Meta
-          </button>
-        </div>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => setShowContributeModal(true)}
+          className="w-full"
+        >
+          <Plus className="size-3.5" />
+          <span>Aportar a la meta</span>
+        </Button>
       </article>
 
-      {/* Modal para aportar (clases estandarizadas .entity-form — UI_STANDARDS.md) */}
       <Modal
         isOpen={showContributeModal}
         onClose={() => setShowContributeModal(false)}
         title={`Aportar a "${goal.name}"`}
         sizeClass="w-sm"
-        animation="top"
       >
-        <form onSubmit={handleContributeSubmit} className="entity-form">
-          <p style={{ color: 'var(--color-text-secondary)', fontSize: '0.9rem', margin: 0 }}>
+        <form onSubmit={handleContributeSubmit} className="space-y-4">
+          <p className="text-xs text-muted-foreground">
             Registra un aporte hacia esta hucha virtual de ahorro.
           </p>
 
-          <div className="entity-form__field">
-            <label htmlFor="contrib-val" className="entity-form__label">
-              Monto a Aportar ({goalCurrency})
-            </label>
-            <input
+          <div className="space-y-1.5">
+            <Label htmlFor="contrib-val">Monto a Aportar ({goalCurrency})</Label>
+            <Input
               id="contrib-val"
               type="number"
               step="0.01"
@@ -164,28 +190,24 @@ export default function SavingGoalCard({ goal, onEdit, onDelete, onContribute })
               placeholder="Ej: 100.00"
               value={contribAmount}
               onChange={(e) => setContribAmount(e.target.value)}
-              className="entity-form__input"
+              className="tabular-nums"
               required
               autoFocus
             />
           </div>
 
-          <div className="entity-form__actions">
-            <button
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
+            <Button
               type="button"
+              variant="outline"
               onClick={() => setShowContributeModal(false)}
               disabled={contribLoading}
-              className="entity-form__btn entity-form__btn--secondary"
             >
               Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={contribLoading}
-              className="entity-form__btn entity-form__btn--primary"
-            >
-              {contribLoading ? 'Guardando...' : 'Confirmar Aporte'}
-            </button>
+            </Button>
+            <Button type="submit" disabled={contribLoading}>
+              {contribLoading ? 'Guardando...' : 'Confirmar aporte'}
+            </Button>
           </div>
         </form>
       </Modal>
@@ -194,7 +216,7 @@ export default function SavingGoalCard({ goal, onEdit, onDelete, onContribute })
         isOpen={showConfirm}
         onClose={() => setShowConfirm(false)}
         onConfirm={handleDeleteConfirm}
-        title="¿Eliminar Meta?"
+        title="¿Eliminar meta?"
         message={`¿Estás seguro de eliminar la meta "${goal.name}"?`}
         confirmText="Eliminar"
       />

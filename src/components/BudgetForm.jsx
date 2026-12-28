@@ -1,12 +1,20 @@
 import { useState, useEffect, useMemo } from 'react';
+import { AlertCircle } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { SUPPORTED_CURRENCIES } from '@/lib/currency';
 import { validateAmount } from '@/lib/validators';
-import { Toast } from '@/lib/alerts/alerts';
+import { Toast } from '@/lib/toast';
+import { Button } from '@/components/ui/button';
+import { Input, Label } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { EntityIcon } from '@/components/ui/entity-icon';
 
-/**
- * BudgetForm — Formulario para configurar el techo de gasto de una categoría en un mes y moneda.
- */
 export default function BudgetForm({
   categories = [],
   initialData,
@@ -23,7 +31,6 @@ export default function BudgetForm({
   const [currency, setCurrency] = useState(initialData?.currency || resolvedDefaultCurrency);
   const [error, setError] = useState(null);
 
-  // Filtrar solo categorías de gasto ('expense') con referencia estable
   const expenseCategories = useMemo(
     () => categories.filter((c) => c.type === 'expense'),
     [categories]
@@ -50,14 +57,14 @@ export default function BudgetForm({
     if (!categoryId) {
       const msg = 'Debes seleccionar una categoría de gasto.';
       setError(msg);
-      Toast.show(msg, { type: 'ios', status: 'error' });
+      Toast.show(msg, { status: 'error' });
       return;
     }
 
     const amountVal = validateAmount(amountLimit, { fieldName: 'El límite de presupuesto' });
     if (!amountVal.isValid) {
       setError(amountVal.error);
-      Toast.show(amountVal.error, { type: 'ios', status: 'error' });
+      Toast.show(amountVal.error, { status: 'error' });
       return;
     }
 
@@ -69,58 +76,65 @@ export default function BudgetForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="entity-form">
+    <form onSubmit={handleSubmit} className="space-y-4">
       {error && (
-        <div className="page-error" role="alert">
-          {error}
+        <div
+          role="alert"
+          className="flex items-center gap-2 rounded-lg border border-rose-500/30 bg-expense-subtle px-3 py-2 text-xs text-expense"
+        >
+          <AlertCircle className="size-4 shrink-0" />
+          <span>{error}</span>
         </div>
       )}
 
-      <div className="entity-form__field">
-        <label htmlFor="budget-category" className="entity-form__label">
-          Categoría de Gasto
-        </label>
-        <select
-          id="budget-category"
-          value={categoryId}
-          onChange={(e) => setCategoryId(e.target.value)}
+      <div className="space-y-1.5">
+        <Label htmlFor="budget-category">Categoría de Gasto</Label>
+        <Select
+          value={categoryId || undefined}
+          onValueChange={setCategoryId}
           disabled={!!initialData || loading}
-          className="entity-form__select"
-          required
         >
-          <option value="" disabled>Seleccionar categoría...</option>
-          {expenseCategories.map((cat) => (
-            <option key={cat.id} value={cat.id}>
-              {cat.icon} {cat.name}
-            </option>
-          ))}
-        </select>
+          <SelectTrigger id="budget-category">
+            <SelectValue placeholder="Seleccionar categoría..." />
+          </SelectTrigger>
+          <SelectContent>
+            {expenseCategories.map((cat) => (
+              <SelectItem key={cat.id} value={cat.id}>
+                <span className="inline-flex items-center gap-2">
+                  <EntityIcon name={cat.icon} fallback="tag" className="size-3.5" />
+                  <span>{cat.name}</span>
+                </span>
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         {initialData && (
-          <span className="entity-form__hint">
-            Para cambiar de categoría, elimina este presupuesto y crea uno nuevo.
-          </span>
+          <p className="text-[11px] text-muted-foreground">
+            Para cambiar de categoría o moneda, elimina este presupuesto y crea uno nuevo.
+          </p>
         )}
       </div>
 
-      <div className="entity-form__field">
-        <label htmlFor="budget-limit" className="entity-form__label">
-          Límite o Techo de Gasto Mensual ({currency})
-        </label>
-        <div className="entity-form__input-group">
-          <select
+      <div className="space-y-1.5">
+        <Label htmlFor="budget-limit">Límite o Techo de Gasto Mensual ({currency})</Label>
+        <div className="flex gap-2">
+          <Select
             value={currency}
-            onChange={(e) => setCurrency(e.target.value)}
+            onValueChange={setCurrency}
             disabled={!!initialData || loading}
-            className="entity-form__select entity-form__select--small"
-            aria-label="Moneda del presupuesto"
           >
-            {SUPPORTED_CURRENCIES.map((cur) => (
-              <option key={cur.code} value={cur.code}>
-                {cur.code}
-              </option>
-            ))}
-          </select>
-          <input
+            <SelectTrigger className="w-28 shrink-0" aria-label="Moneda del presupuesto">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {SUPPORTED_CURRENCIES.map((cur) => (
+                <SelectItem key={cur.code} value={cur.code}>
+                  {cur.code}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Input
             id="budget-limit"
             type="number"
             step="0.01"
@@ -129,30 +143,21 @@ export default function BudgetForm({
             value={amountLimit}
             onChange={(e) => setAmountLimit(e.target.value)}
             disabled={loading}
-            className="entity-form__input"
+            className="tabular-nums"
             required
           />
         </div>
       </div>
 
-      <div className="entity-form__actions">
+      <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
         {onCancel && (
-          <button
-            type="button"
-            onClick={onCancel}
-            disabled={loading}
-            className="entity-form__btn entity-form__btn--secondary"
-          >
+          <Button type="button" variant="outline" onClick={onCancel} disabled={loading}>
             Cancelar
-          </button>
+          </Button>
         )}
-        <button
-          type="submit"
-          disabled={loading || !amountLimit}
-          className="entity-form__btn entity-form__btn--primary"
-        >
-          {loading ? 'Guardando...' : initialData ? 'Actualizar Techo' : 'Crear Presupuesto'}
-        </button>
+        <Button type="submit" disabled={loading || !amountLimit}>
+          {loading ? 'Guardando...' : initialData ? 'Actualizar techo' : 'Crear presupuesto'}
+        </Button>
       </div>
     </form>
   );

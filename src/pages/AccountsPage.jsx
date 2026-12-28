@@ -1,18 +1,18 @@
 import { useState } from 'react';
+import { AlertCircle, Archive, Loader2, Plus, Wallet } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useAccounts } from '@/hooks/useAccounts';
 import AccountCard from '@/components/AccountCard';
 import AccountForm from '@/components/AccountForm';
 import Modal from '@/components/Modal';
-import { Toast } from '@/lib/alerts/alerts';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Toast } from '@/lib/toast';
 import { DEFAULT_CURRENCY, formatCurrency } from '@/lib/currency';
 import { getFriendlyErrorMessage } from '@/lib/errors';
 import { emptyAccountTotals } from '@/lib/finance';
-import '@/styles/accounts.css';
+import { cn } from '@/lib/utils';
 
-/**
- * AccountsPage — Página de gestión de cuentas / billeteras (multimoneda y archivado).
- */
 export default function AccountsPage() {
   const { preferredCurrency } = useAuth();
   const {
@@ -42,7 +42,6 @@ export default function AccountsPage() {
   const [formLoading, setFormLoading] = useState(false);
   const [formError, setFormError] = useState(null);
 
-  // --- Handlers ---
   async function handleCreate(data) {
     setFormLoading(true);
     setFormError(null);
@@ -52,14 +51,14 @@ export default function AccountsPage() {
     if (createError) {
       const msg = getFriendlyErrorMessage(createError, 'No se pudo crear la cuenta.');
       setFormError(msg);
-      Toast.show(msg, { type: 'ios', status: 'error' });
+      Toast.show(msg, { status: 'error' });
       setFormLoading(false);
       return;
     }
 
     setFormLoading(false);
     setShowCreateModal(false);
-    Toast.show('¡Cuenta creada exitosamente!', { type: 'ios', status: 'success' });
+    Toast.show('¡Cuenta creada exitosamente!', { status: 'success' });
   }
 
   async function handleUpdate(data) {
@@ -73,14 +72,14 @@ export default function AccountsPage() {
     if (updateError) {
       const msg = getFriendlyErrorMessage(updateError, 'No se pudo actualizar la cuenta.');
       setFormError(msg);
-      Toast.show(msg, { type: 'ios', status: 'error' });
+      Toast.show(msg, { status: 'error' });
       setFormLoading(false);
       return;
     }
 
     setFormLoading(false);
     setEditingAccount(null);
-    Toast.show('Cuenta actualizada', { type: 'ios', status: 'success' });
+    Toast.show('Cuenta actualizada', { status: 'success' });
   }
 
   async function handleDelete(id) {
@@ -91,94 +90,118 @@ export default function AccountsPage() {
     return toggleArchiveAccount(id, nextIsActive);
   }
 
-  // --- Render (sin desmontar header durante carga — UI_STANDARDS.md) ---
   return (
-    <div className="accounts-page">
+    <div className="space-y-6">
       {/* Header */}
-      <header className="page-header">
-        <div className="page-header__row">
-          <div>
-            <h2 className="page-header__title">Mis Cuentas</h2>
-            <p className="page-header__subtitle">Gestiona tus billeteras y balances</p>
-          </div>
-          <button
-            onClick={() => {
-              setFormError(null);
-              setShowCreateModal(true);
-            }}
-            className="page-header__action"
-          >
-            + Nueva cuenta
-          </button>
+      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">Mis Cuentas</h1>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Gestiona tus billeteras, cuentas bancarias y tarjetas de crédito
+          </p>
         </div>
+        <Button
+          onClick={() => {
+            setFormError(null);
+            setShowCreateModal(true);
+          }}
+          size="sm"
+        >
+          <Plus className="size-4" />
+          <span>Nueva cuenta</span>
+        </Button>
       </header>
 
-      {/* Error global */}
       {error && (
-        <div className="page-error" role="alert">{error}</div>
+        <div
+          role="alert"
+          className="flex items-center gap-2 rounded-lg border border-rose-500/30 bg-expense-subtle px-3.5 py-2.5 text-xs text-expense"
+        >
+          <AlertCircle className="size-4 shrink-0" />
+          <span>{error}</span>
+        </div>
       )}
 
-      {/* Selector de moneda para el resumen si el usuario tiene cuentas en múltiples divisas */}
+      {/* Selector de divisa si hay más de una */}
       {currencies.length > 1 && (
-        <div className="categories-filters" style={{ marginBottom: '1rem' }}>
+        <div className="inline-flex items-center gap-1 rounded-lg border border-border bg-muted/50 p-1">
           {currencies.map((cur) => (
             <button
               key={cur}
               type="button"
               onClick={() => setSelectedCurrency(cur)}
-              className={`filter-btn ${activeCurrency === cur ? 'filter-btn--active' : ''}`}
+              className={cn(
+                'rounded-md px-3 py-1 text-xs font-medium transition-all cursor-pointer',
+                activeCurrency === cur
+                  ? 'bg-background text-foreground shadow-xs font-semibold dark:bg-zinc-900'
+                  : 'text-muted-foreground hover:text-foreground'
+              )}
             >
-              💱 {cur}
+              {cur}
             </button>
           ))}
         </div>
       )}
 
-      {/* Tarjetas de resumen financiero */}
-      <section className="accounts-summary">
-        <article className="metric-card">
-          <span className="metric-card__label">Activos ({activeCurrency})</span>
-          <span className="metric-card__value metric-card__value--income">
+      {/* Resumen financiero */}
+      <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <Card className="p-5 space-y-1.5">
+          <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+            Activos ({activeCurrency})
+          </span>
+          <p className="text-2xl font-bold tracking-tight tabular-nums text-income">
             {formatCurrency(activeTotals.assets, activeCurrency, { showCode: true })}
+          </p>
+        </Card>
+        <Card className="p-5 space-y-1.5">
+          <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+            Deudas ({activeCurrency})
           </span>
-        </article>
-        <article className="metric-card">
-          <span className="metric-card__label">Deudas ({activeCurrency})</span>
-          <span className="metric-card__value metric-card__value--expense">
+          <p className="text-2xl font-bold tracking-tight tabular-nums text-expense">
             {formatCurrency(activeTotals.debts, activeCurrency, { showCode: true })}
+          </p>
+        </Card>
+        <Card className="p-5 space-y-1.5">
+          <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+            Patrimonio Neto ({activeCurrency})
           </span>
-        </article>
-        <article className="metric-card">
-          <span className="metric-card__label">Patrimonio Neto ({activeCurrency})</span>
-          <span className={`metric-card__value ${activeTotals.netWorth >= 0 ? 'metric-card__value--income' : 'metric-card__value--expense'}`}>
+          <p
+            className={cn(
+              'text-2xl font-bold tracking-tight tabular-nums',
+              activeTotals.netWorth >= 0 ? 'text-foreground' : 'text-expense'
+            )}
+          >
             {formatCurrency(activeTotals.netWorth, activeCurrency, { showCode: true })}
-          </span>
-        </article>
+          </p>
+        </Card>
       </section>
 
-      {/* Lista de cuentas activas */}
+      {/* Lista de cuentas */}
       {loading ? (
-        <div className="loading-state" style={{ padding: '3rem', textAlign: 'center', color: 'var(--color-text-secondary)' }}>
-          Cargando cuentas...
+        <div className="flex items-center justify-center gap-2 py-16 text-xs text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" />
+          <span>Cargando cuentas...</span>
         </div>
       ) : activeAccounts.length === 0 && archivedAccounts.length === 0 ? (
-        <div className="empty-state">
-          <span className="empty-state__icon">🏦</span>
-          <h3 className="empty-state__title">No tienes cuentas aún</h3>
-          <p className="empty-state__text">
-            Crea tu primera cuenta para empezar a registrar tus finanzas.
-          </p>
-          <button
-            onClick={() => setShowCreateModal(true)}
-            className="empty-state__action"
-          >
-            + Crear mi primera cuenta
-          </button>
+        <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-card/50 px-6 py-14 text-center space-y-3">
+          <div className="flex size-11 items-center justify-center rounded-xl border border-border bg-muted text-foreground">
+            <Wallet className="size-5" strokeWidth={1.75} />
+          </div>
+          <div>
+            <h3 className="text-sm font-semibold text-foreground">No tienes cuentas aún</h3>
+            <p className="text-xs text-muted-foreground mt-1">
+              Crea tu primera cuenta para empezar a registrar tus finanzas.
+            </p>
+          </div>
+          <Button onClick={() => setShowCreateModal(true)} size="sm">
+            <Plus className="size-4" />
+            <span>Crear mi primera cuenta</span>
+          </Button>
         </div>
       ) : (
-        <>
+        <div className="space-y-6">
           {activeAccounts.length > 0 && (
-            <section className="accounts-grid">
+            <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {activeAccounts.map((account) => (
                 <AccountCard
                   key={account.id}
@@ -195,18 +218,21 @@ export default function AccountsPage() {
           )}
 
           {archivedAccounts.length > 0 && (
-            <div style={{ marginTop: '2rem' }}>
-              <button
+            <div className="space-y-4 pt-2 border-t border-border">
+              <Button
                 type="button"
+                variant="outline"
+                size="sm"
                 onClick={() => setShowArchived((prev) => !prev)}
-                className={`filter-btn ${showArchived ? 'filter-btn--active' : ''}`}
-                style={{ marginBottom: '1rem' }}
               >
-                📦 {showArchived ? 'Ocultar' : 'Mostrar'} cuentas archivadas ({archivedAccounts.length})
-              </button>
+                <Archive className="size-3.5" />
+                <span>
+                  {showArchived ? 'Ocultar' : 'Mostrar'} cuentas archivadas ({archivedAccounts.length})
+                </span>
+              </Button>
 
               {showArchived && (
-                <section className="accounts-grid">
+                <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                   {archivedAccounts.map((account) => (
                     <AccountCard
                       key={account.id}
@@ -223,18 +249,23 @@ export default function AccountsPage() {
               )}
             </div>
           )}
-        </>
+        </div>
       )}
 
-      {/* Modal: Crear cuenta */}
+      {/* Modal: Crear */}
       <Modal
         isOpen={showCreateModal}
         onClose={() => setShowCreateModal(false)}
         title="Nueva Cuenta"
-        animation="top"
       >
         {formError && (
-          <div className="page-error" role="alert">{formError}</div>
+          <div
+            role="alert"
+            className="mb-4 flex items-center gap-2 rounded-lg border border-rose-500/30 bg-expense-subtle px-3 py-2 text-xs text-expense"
+          >
+            <AlertCircle className="size-4 shrink-0" />
+            <span>{formError}</span>
+          </div>
         )}
         <AccountForm
           onSubmit={handleCreate}
@@ -243,15 +274,20 @@ export default function AccountsPage() {
         />
       </Modal>
 
-      {/* Modal: Editar cuenta */}
+      {/* Modal: Editar */}
       <Modal
         isOpen={!!editingAccount}
         onClose={() => setEditingAccount(null)}
         title="Editar Cuenta"
-        animation="right"
       >
         {formError && (
-          <div className="page-error" role="alert">{formError}</div>
+          <div
+            role="alert"
+            className="mb-4 flex items-center gap-2 rounded-lg border border-rose-500/30 bg-expense-subtle px-3 py-2 text-xs text-expense"
+          >
+            <AlertCircle className="size-4 shrink-0" />
+            <span>{formError}</span>
+          </div>
         )}
         {editingAccount && (
           <AccountForm

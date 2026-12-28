@@ -177,8 +177,8 @@ export function useDashboard() {
               if (!catSpentMap[catId]) {
                 catSpentMap[catId] = {
                   name: tx.category?.name || 'Sin Categoría',
-                  icon: tx.category?.icon || '📦',
-                  color: tx.category?.color || '#9CA3AF',
+                  icon: tx.category?.icon || 'package',
+                  color: tx.category?.color || '#71717a',
                   total: 0,
                 };
               }

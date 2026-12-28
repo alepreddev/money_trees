@@ -51,8 +51,8 @@ export function useSavingGoals() {
           current_amount: roundMoney(data.current_amount || 0),
           currency: normalizeCurrency(data.currency, preferredCurrency || DEFAULT_CURRENCY),
           target_date: data.target_date || null,
-          icon: data.icon || '🎯',
-          color: data.color || '#10b981',
+          icon: data.icon || 'target',
+          color: data.color || '#18181b',
           is_emergency_fund: Boolean(data.is_emergency_fund),
         },
       ])

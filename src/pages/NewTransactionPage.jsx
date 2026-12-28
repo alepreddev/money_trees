@@ -1,15 +1,13 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { AlertCircle, ArrowLeft } from 'lucide-react';
 import { useTransactions } from '@/hooks/useTransactions';
 import TransactionForm from '@/components/TransactionForm';
-import { Toast } from '@/lib/alerts/alerts';
+import { Card } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Toast } from '@/lib/toast';
 import { getFriendlyErrorMessage } from '@/lib/errors';
-import '@/styles/transactions.css';
 
-/**
- * NewTransactionPage — Página dedicada para registro rápido de transacciones.
- * Usa `useTransactions({ enabled: false })` para evitar consultas innecesarias del historial.
- */
 export default function NewTransactionPage() {
   const navigate = useNavigate();
   const { createTransaction } = useTransactions({ enabled: false });
@@ -25,34 +23,54 @@ export default function NewTransactionPage() {
     if (insertError) {
       const msg = getFriendlyErrorMessage(insertError, 'No se pudo registrar el movimiento.');
       setError(msg);
-      Toast.show(msg, { type: 'ios', status: 'error' });
+      Toast.show(msg, { status: 'error' });
       setLoading(false);
       return { error: insertError };
     }
 
     setLoading(false);
-    Toast.show('Movimiento registrado con éxito', { type: 'ios', status: 'success' });
-    // Redirigir al historial una vez creado
+    Toast.show('Movimiento registrado con éxito', { status: 'success' });
     navigate('/transactions');
     return { error: null };
   }
 
   return (
-    <div className="new-tx-page">
-      <header className="page-header" style={{ marginBottom: '1.5rem' }}>
-        <h2 className="page-header__title">Nuevo Movimiento</h2>
-        <p className="page-header__subtitle">Registra un ingreso, gasto o transferencia</p>
+    <div className="mx-auto max-w-xl space-y-5">
+      <header className="flex items-center gap-3">
+        <Button
+          type="button"
+          variant="outline"
+          size="icon-sm"
+          onClick={() => navigate(-1)}
+          aria-label="Volver"
+        >
+          <ArrowLeft className="size-4" />
+        </Button>
+        <div>
+          <h1 className="text-xl font-bold tracking-tight text-foreground">Nuevo Movimiento</h1>
+          <p className="text-xs text-muted-foreground">
+            Registra un ingreso, gasto o transferencia
+          </p>
+        </div>
       </header>
 
-      {error && <div className="page-error" role="alert">{error}</div>}
+      {error && (
+        <div
+          role="alert"
+          className="flex items-center gap-2 rounded-lg border border-rose-500/30 bg-expense-subtle px-3.5 py-2.5 text-xs text-expense"
+        >
+          <AlertCircle className="size-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
 
-      <div className="auth-card" style={{ maxWidth: '600px', margin: '0 auto', width: '100%' }}>
+      <Card className="p-6">
         <TransactionForm
           onSubmit={handleCreate}
           loading={loading}
           onCancel={() => navigate(-1)}
         />
-      </div>
+      </Card>
     </div>
   );
 }

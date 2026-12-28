@@ -73,8 +73,8 @@ export function useAccounts() {
     type,
     balance = 0,
     currency = preferredCurrency || DEFAULT_CURRENCY,
-    icon = '💰',
-    color = '#6366f1',
+    icon = 'wallet',
+    color = '#18181b',
   }) {
     if (!user) return { data: null, error: { message: 'No autenticado' } };
 

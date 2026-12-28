@@ -1,13 +1,13 @@
 import { useState } from 'react';
+import { Archive, ArchiveRestore, Pencil, Trash2 } from 'lucide-react';
 import ConfirmModal from '@/components/ConfirmModal';
-import { Toast } from '@/lib/alerts/alerts';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { EntityIcon } from '@/components/ui/entity-icon';
+import { Toast } from '@/lib/toast';
 import { formatCurrency } from '@/lib/currency';
 import { getFriendlyErrorMessage } from '@/lib/errors';
-
-/**
- * AccountCard — Tarjeta visual de una cuenta individual.
- * Soporta edición, archivado/reactivación (`is_active`) y eliminación con manejo real de errores.
- */
+import { cn } from '@/lib/utils';
 
 const TYPE_LABELS = {
   cash: 'Efectivo',
@@ -16,6 +16,9 @@ const TYPE_LABELS = {
   credit_card: 'Tarjeta de Crédito',
 };
 
+/**
+ * AccountCard — Tarjeta minimalista estilo Radix UI / ProjectCard de power-diagram.
+ */
 export default function AccountCard({ account, onEdit, onDelete, onToggleArchive }) {
   const [showConfirm, setShowConfirm] = useState(false);
   const [archiving, setArchiving] = useState(false);
@@ -27,12 +30,11 @@ export default function AccountCard({ account, onEdit, onDelete, onToggleArchive
     const result = await onDelete(account.id);
     if (result?.error) {
       Toast.show(getFriendlyErrorMessage(result.error, 'No se pudo eliminar la cuenta.'), {
-        type: 'ios',
         status: 'error',
         duration: 4500,
       });
     } else {
-      Toast.show(`Cuenta "${account.name}" eliminada`, { type: 'ios', status: 'success' });
+      Toast.show(`Cuenta "${account.name}" eliminada`, { status: 'success' });
     }
   }
 
@@ -45,15 +47,12 @@ export default function AccountCard({ account, onEdit, onDelete, onToggleArchive
 
     if (result?.error) {
       Toast.show(getFriendlyErrorMessage(result.error, 'No se pudo actualizar el estado de la cuenta.'), {
-        type: 'ios',
         status: 'error',
       });
     } else {
       Toast.show(
-        nextIsActive
-          ? `Cuenta "${account.name}" reactivada`
-          : `Cuenta "${account.name}" archivada`,
-        { type: 'ios', status: 'success' }
+        nextIsActive ? `Cuenta "${account.name}" reactivada` : `Cuenta "${account.name}" archivada`,
+        { status: 'success' }
       );
     }
   }
@@ -61,61 +60,81 @@ export default function AccountCard({ account, onEdit, onDelete, onToggleArchive
   return (
     <>
       <article
-        className="account-card"
-        style={{
-          '--account-color': account.color,
-          opacity: isArchived ? 0.7 : 1,
-        }}
+        className={cn(
+          'group flex flex-col justify-between gap-4 rounded-xl border border-border bg-card p-5 transition-all hover:border-app-accent-border hover:shadow-sm',
+          isArchived && 'opacity-65'
+        )}
       >
-        <div className="account-card__header">
-          <span className="account-card__icon">{account.icon}</span>
-          <span className="account-card__type">
-            {TYPE_LABELS[account.type] || account.type}
-            {isArchived ? ' • Archivada' : ''}
-          </span>
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="flex size-10 items-center justify-center rounded-lg border border-border bg-muted/60 text-foreground shrink-0">
+              <EntityIcon name={account.icon} fallback="wallet" className="size-4" />
+            </div>
+            <div className="min-w-0">
+              <h3 className="truncate text-sm font-semibold text-foreground">{account.name}</h3>
+              <div className="mt-0.5 flex items-center gap-1.5 flex-wrap">
+                <span className="text-[11px] font-medium text-muted-foreground">
+                  {TYPE_LABELS[account.type] || account.type}
+                </span>
+                {isArchived && <Badge variant="outline">Archivada</Badge>}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-0.5 shrink-0">
+            {onEdit && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                onClick={() => onEdit(account)}
+                aria-label={`Editar ${account.name}`}
+                title="Editar cuenta"
+              >
+                <Pencil className="size-3.5" />
+              </Button>
+            )}
+            {onToggleArchive && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                disabled={archiving}
+                onClick={handleToggleArchiveClick}
+                aria-label={isArchived ? `Reactivar ${account.name}` : `Archivar ${account.name}`}
+                title={isArchived ? 'Reactivar cuenta' : 'Archivar cuenta (conserva historial)'}
+              >
+                {isArchived ? <ArchiveRestore className="size-3.5" /> : <Archive className="size-3.5" />}
+              </Button>
+            )}
+            {onDelete && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                onClick={() => setShowConfirm(true)}
+                aria-label={`Eliminar ${account.name}`}
+                title="Eliminar cuenta"
+                className="hover:text-rose-600 hover:bg-rose-500/10"
+              >
+                <Trash2 className="size-3.5" />
+              </Button>
+            )}
+          </div>
         </div>
 
-        <h3 className="account-card__name">{account.name}</h3>
-
-        <p className={`account-card__balance ${isNegative ? 'account-card__balance--negative' : ''}`}>
-          {formatCurrency(balance, account.currency, { showCode: true })}
-        </p>
-
-        <div className="account-card__actions">
-          {onEdit && (
-            <button
-              type="button"
-              onClick={() => onEdit(account)}
-              className="account-card__btn"
-              aria-label={`Editar ${account.name}`}
-              title="Editar cuenta"
-            >
-              ✏️
-            </button>
-          )}
-          {onToggleArchive && (
-            <button
-              type="button"
-              onClick={handleToggleArchiveClick}
-              disabled={archiving}
-              className="account-card__btn"
-              aria-label={isArchived ? `Reactivar ${account.name}` : `Archivar ${account.name}`}
-              title={isArchived ? 'Reactivar cuenta' : 'Archivar cuenta (conserva historial)'}
-            >
-              {isArchived ? '♻️' : '📦'}
-            </button>
-          )}
-          {onDelete && (
-            <button
-              type="button"
-              onClick={() => setShowConfirm(true)}
-              className="account-card__btn account-card__btn--danger"
-              aria-label={`Eliminar ${account.name}`}
-              title="Eliminar cuenta"
-            >
-              🗑️
-            </button>
-          )}
+        <div className="pt-2 border-t border-border/60 flex items-baseline justify-between gap-2">
+          <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+            Saldo
+          </span>
+          <p
+            className={cn(
+              'text-xl font-bold tracking-tight tabular-nums',
+              isNegative ? 'text-expense' : 'text-foreground'
+            )}
+          >
+            {formatCurrency(balance, account.currency, { showCode: true })}
+          </p>
         </div>
       </article>
 
@@ -123,8 +142,8 @@ export default function AccountCard({ account, onEdit, onDelete, onToggleArchive
         isOpen={showConfirm}
         onClose={() => setShowConfirm(false)}
         onConfirm={handleDeleteConfirm}
-        title="¿Eliminar Cuenta?"
-        message={`¿Deseas eliminar "${account.name}"? Solo se pueden eliminar cuentas sin transacciones; si tiene historial, te recomendamos archivarla (📦).`}
+        title="¿Eliminar cuenta?"
+        message={`¿Deseas eliminar "${account.name}"? Solo se pueden eliminar cuentas sin transacciones; si tiene historial, puedes archivarla para conservar tus movimientos.`}
         confirmText="Eliminar cuenta"
       />
     </>

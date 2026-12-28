@@ -1,14 +1,21 @@
 import { useState, useEffect } from 'react';
+import { AlertCircle, Shield } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { SUPPORTED_CURRENCIES } from '@/lib/currency';
+import { GOAL_ICON_KEYS, resolveIconKey } from '@/lib/icons';
 import { sanitizeText, validateAmount, validateDate } from '@/lib/validators';
-import { Toast } from '@/lib/alerts/alerts';
+import { Toast } from '@/lib/toast';
+import { Button } from '@/components/ui/button';
+import { Input, Label } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { IconPicker } from '@/components/ui/entity-icon';
 
-const GOAL_ICONS = ['🎯', '🛡️', '🏖️', '🚗', '🏡', '💻', '📚', '📈', '🚀', '✈️'];
-
-/**
- * SavingGoalForm — Formulario para crear o editar una meta de ahorro.
- */
 export default function SavingGoalForm({ initialData, onSubmit, loading, onCancel }) {
   const { preferredCurrency } = useAuth();
   const [name, setName] = useState('');
@@ -16,8 +23,7 @@ export default function SavingGoalForm({ initialData, onSubmit, loading, onCance
   const [currentAmount, setCurrentAmount] = useState('0');
   const [currency, setCurrency] = useState(initialData?.currency || preferredCurrency || 'USD');
   const [targetDate, setTargetDate] = useState('');
-  const [icon, setIcon] = useState('🎯');
-  const [color, setColor] = useState('#10b981');
+  const [icon, setIcon] = useState(() => resolveIconKey(initialData?.icon, 'target'));
   const [isEmergencyFund, setIsEmergencyFund] = useState(false);
   const [error, setError] = useState(null);
 
@@ -28,8 +34,7 @@ export default function SavingGoalForm({ initialData, onSubmit, loading, onCance
       setCurrentAmount(initialData.current_amount !== undefined ? String(initialData.current_amount) : '0');
       setCurrency(initialData.currency || preferredCurrency || 'USD');
       setTargetDate(initialData.target_date || '');
-      setIcon(initialData.icon || '🎯');
-      setColor(initialData.color || '#10b981');
+      setIcon(resolveIconKey(initialData.icon, 'target'));
       setIsEmergencyFund(Boolean(initialData.is_emergency_fund));
     } else {
       setName('');
@@ -37,8 +42,7 @@ export default function SavingGoalForm({ initialData, onSubmit, loading, onCance
       setCurrentAmount('0');
       setCurrency(preferredCurrency || 'USD');
       setTargetDate('');
-      setIcon('🎯');
-      setColor('#10b981');
+      setIcon('target');
       setIsEmergencyFund(false);
     }
   }, [initialData, preferredCurrency]);
@@ -47,8 +51,7 @@ export default function SavingGoalForm({ initialData, onSubmit, loading, onCance
     setIsEmergencyFund(checked);
     if (checked && !name) {
       setName('Fondo de Emergencia (6 Meses)');
-      setIcon('🛡️');
-      setColor('#3b82f6');
+      setIcon('shield');
     }
   }
 
@@ -59,21 +62,24 @@ export default function SavingGoalForm({ initialData, onSubmit, loading, onCance
     const nameVal = sanitizeText(name, { maxLen: 50, fieldName: 'El nombre de la meta' });
     if (!nameVal.isValid) {
       setError(nameVal.error);
-      Toast.show(nameVal.error, { type: 'ios', status: 'error' });
+      Toast.show(nameVal.error, { status: 'error' });
       return;
     }
 
     const tVal = validateAmount(targetAmount, { fieldName: 'El objetivo de ahorro' });
     if (!tVal.isValid) {
       setError(tVal.error);
-      Toast.show(tVal.error, { type: 'ios', status: 'error' });
+      Toast.show(tVal.error, { status: 'error' });
       return;
     }
 
-    const cVal = validateAmount(currentAmount, { allowZero: true, fieldName: 'El monto acumulado actual' });
+    const cVal = validateAmount(currentAmount, {
+      allowZero: true,
+      fieldName: 'El monto acumulado actual',
+    });
     if (!cVal.isValid) {
       setError(cVal.error);
-      Toast.show(cVal.error, { type: 'ios', status: 'error' });
+      Toast.show(cVal.error, { status: 'error' });
       return;
     }
 
@@ -82,7 +88,7 @@ export default function SavingGoalForm({ initialData, onSubmit, loading, onCance
       const dateVal = validateDate(targetDate, { fieldName: 'La fecha objetivo' });
       if (!dateVal.isValid) {
         setError(dateVal.error);
-        Toast.show(dateVal.error, { type: 'ios', status: 'error' });
+        Toast.show(dateVal.error, { status: 'error' });
         return;
       }
       validDate = dateVal.value;
@@ -95,167 +101,134 @@ export default function SavingGoalForm({ initialData, onSubmit, loading, onCance
       currency,
       target_date: validDate,
       icon,
-      color,
+      color: initialData?.color || '#18181b',
       is_emergency_fund: isEmergencyFund,
     });
   }
 
   return (
-    <form onSubmit={handleSubmit} className="entity-form">
+    <form onSubmit={handleSubmit} className="space-y-4">
       {error && (
-        <div className="page-error" role="alert">
-          {error}
+        <div
+          role="alert"
+          className="flex items-center gap-2 rounded-lg border border-rose-500/30 bg-expense-subtle px-3 py-2 text-xs text-expense"
+        >
+          <AlertCircle className="size-4 shrink-0" />
+          <span>{error}</span>
         </div>
       )}
 
-      <div className="entity-form__field" style={{ backgroundColor: 'var(--color-surface-raised)', padding: '12px', borderRadius: '12px', border: '1px dashed var(--color-border)' }}>
-        <label className="entity-form__label" style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', margin: 0 }}>
+      <div className="rounded-lg border border-dashed border-border bg-muted/40 p-3.5 space-y-1">
+        <label className="flex items-center gap-2 text-xs font-semibold text-foreground cursor-pointer">
           <input
             type="checkbox"
             checked={isEmergencyFund}
             onChange={(e) => handleEmergencyToggle(e.target.checked)}
             disabled={loading}
+            className="rounded border-input accent-primary cursor-pointer"
           />
-          🛡️ ¿Es un Fondo de Emergencia?
+          <Shield className="size-3.5" />
+          <span>¿Es un Fondo de Emergencia?</span>
         </label>
-        <span className="entity-form__hint">
+        <p className="text-[11px] text-muted-foreground pl-5">
           Prioriza tu estabilidad reservando de 3 a 6 meses de tus gastos vitales fijos.
-        </span>
+        </p>
       </div>
 
-      <div className="entity-form__field">
-        <label htmlFor="goal-name" className="entity-form__label">
-          Nombre de la Meta
-        </label>
-        <input
+      <div className="space-y-1.5">
+        <Label htmlFor="goal-name">Nombre de la Meta</Label>
+        <Input
           id="goal-name"
           type="text"
-          placeholder="Ej: Vacaciones de Verano, Auto nuevo..."
+          placeholder="Ej: Vacaciones, Auto nuevo..."
           value={name}
           onChange={(e) => setName(e.target.value)}
           disabled={loading}
-          className="entity-form__input"
           required
         />
       </div>
 
-      <div className="entity-form__field">
-        <label htmlFor="goal-currency" className="entity-form__label">
-          Moneda de la Meta
-        </label>
-        <select
-          id="goal-currency"
-          value={currency}
-          onChange={(e) => setCurrency(e.target.value)}
-          disabled={loading}
-          className="entity-form__select"
-        >
-          {SUPPORTED_CURRENCIES.map((cur) => (
-            <option key={cur.code} value={cur.code}>
-              {cur.code} — {cur.name}
-            </option>
-          ))}
-        </select>
-      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="space-y-1.5">
+          <Label htmlFor="goal-currency">Moneda</Label>
+          <Select value={currency} onValueChange={setCurrency} disabled={loading}>
+            <SelectTrigger id="goal-currency">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {SUPPORTED_CURRENCIES.map((cur) => (
+                <SelectItem key={cur.code} value={cur.code}>
+                  {cur.code}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-        <div className="entity-form__field">
-          <label htmlFor="goal-target" className="entity-form__label">
-            Objetivo Total ({currency})
-          </label>
-          <input
+        <div className="space-y-1.5">
+          <Label htmlFor="goal-target">Objetivo ({currency})</Label>
+          <Input
             id="goal-target"
             type="number"
             step="0.01"
             min="0.01"
-            placeholder="Ej: 3000.00"
+            placeholder="3000.00"
             value={targetAmount}
             onChange={(e) => setTargetAmount(e.target.value)}
             disabled={loading}
-            className="entity-form__input"
+            className="tabular-nums"
             required
           />
         </div>
 
-        <div className="entity-form__field">
-          <label htmlFor="goal-current" className="entity-form__label">
-            Acumulado Inicial ({currency})
-          </label>
-          <input
+        <div className="space-y-1.5">
+          <Label htmlFor="goal-current">Inicial ({currency})</Label>
+          <Input
             id="goal-current"
             type="number"
             step="0.01"
             min="0"
-            placeholder="Ej: 500.00"
+            placeholder="0.00"
             value={currentAmount}
             onChange={(e) => setCurrentAmount(e.target.value)}
             disabled={loading || !!initialData}
-            className="entity-form__input"
+            className="tabular-nums"
           />
         </div>
       </div>
 
-      <div className="entity-form__field">
-        <label htmlFor="goal-date" className="entity-form__label">
-          Fecha Límite (Opcional)
-        </label>
-        <input
+      <div className="space-y-1.5">
+        <Label htmlFor="goal-date">
+          Fecha Límite <span className="text-muted-foreground font-normal">(Opcional)</span>
+        </Label>
+        <Input
           id="goal-date"
           type="date"
           value={targetDate}
           onChange={(e) => setTargetDate(e.target.value)}
           disabled={loading}
-          className="entity-form__input"
         />
       </div>
 
-      <div className="entity-form__field">
-        <label className="entity-form__label">Icono</label>
-        <div className="entity-form__icon-grid">
-          {GOAL_ICONS.map((emoji) => (
-            <button
-              key={emoji}
-              type="button"
-              onClick={() => setIcon(emoji)}
-              className={`entity-form__icon-btn ${icon === emoji ? 'entity-form__icon-btn--active' : ''}`}
-            >
-              {emoji}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="entity-form__field">
-        <label htmlFor="goal-color" className="entity-form__label">
-          Color Identificador
-        </label>
-        <input
-          id="goal-color"
-          type="color"
-          value={color}
-          onChange={(e) => setColor(e.target.value)}
-          className="entity-form__color"
+      <div className="space-y-1.5">
+        <Label>Icono</Label>
+        <IconPicker
+          options={GOAL_ICON_KEYS}
+          value={icon}
+          onChange={setIcon}
+          fallback="target"
         />
       </div>
 
-      <div className="entity-form__actions">
+      <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
         {onCancel && (
-          <button
-            type="button"
-            onClick={onCancel}
-            disabled={loading}
-            className="entity-form__btn entity-form__btn--secondary"
-          >
+          <Button type="button" variant="outline" onClick={onCancel} disabled={loading}>
             Cancelar
-          </button>
+          </Button>
         )}
-        <button
-          type="submit"
-          disabled={loading || !name.trim()}
-          className="entity-form__btn entity-form__btn--primary"
-        >
-          {loading ? 'Guardando...' : initialData ? 'Actualizar Meta' : 'Crear Meta'}
-        </button>
+        <Button type="submit" disabled={loading || !name.trim()}>
+          {loading ? 'Guardando...' : initialData ? 'Actualizar meta' : 'Crear meta'}
+        </Button>
       </div>
     </form>
   );

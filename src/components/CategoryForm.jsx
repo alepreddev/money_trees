@@ -1,38 +1,35 @@
 import { useState } from 'react';
+import { ArrowDownLeft, ArrowUpRight } from 'lucide-react';
+import { EXPENSE_ICON_KEYS, INCOME_ICON_KEYS, resolveIconKey } from '@/lib/icons';
 import { sanitizeText } from '@/lib/validators';
-import { Toast } from '@/lib/alerts/alerts';
+import { Toast } from '@/lib/toast';
+import { Button } from '@/components/ui/button';
+import { Input, Label } from '@/components/ui/input';
+import { IconPicker } from '@/components/ui/entity-icon';
+import { cn } from '@/lib/utils';
 
-/**
- * Iconos disponibles para categorías.
- */
-const INCOME_ICONS = ['💼', '💻', '📈', '🎁', '💵', '🏆', '📊', '🤝'];
-const EXPENSE_ICONS = ['🍔', '🚗', '🏠', '💡', '🏥', '📚', '🎬', '👕', '📱', '📋', '✈️', '🎮'];
-
-/**
- * CategoryForm — Formulario para crear/editar una categoría.
- *
- * Props:
- * - onSubmit(data): Callback con { name, type, icon, color }
- * - initialData: Datos para edición (opcional)
- * - loading: Estado de carga
- * - onCancel: Callback para cancelar
- * - fixedType: Si se pasa, el tipo queda fijo y no se puede cambiar (para filtrado estricto)
- */
-export default function CategoryForm({ onSubmit, initialData = null, loading = false, onCancel, fixedType = null }) {
+export default function CategoryForm({
+  onSubmit,
+  initialData = null,
+  loading = false,
+  onCancel,
+  fixedType = null,
+}) {
   const [name, setName] = useState(initialData?.name || '');
   const [type, setType] = useState(fixedType || initialData?.type || 'expense');
-  const [icon, setIcon] = useState(initialData?.icon || '📋');
-  const [color, setColor] = useState(initialData?.color || '#8b5cf6');
+  const [icon, setIcon] = useState(() =>
+    resolveIconKey(initialData?.icon, (fixedType || initialData?.type) === 'income' ? 'briefcase' : 'tag')
+  );
 
   const currentType = fixedType || type;
-  const availableIcons = currentType === 'income' ? INCOME_ICONS : EXPENSE_ICONS;
+  const availableIcons = currentType === 'income' ? INCOME_ICON_KEYS : EXPENSE_ICON_KEYS;
 
   function handleSubmit(e) {
     e.preventDefault();
 
     const nameVal = sanitizeText(name, { maxLen: 50, fieldName: 'El nombre de la categoría' });
     if (!nameVal.isValid) {
-      Toast.show(nameVal.error, { type: 'ios', status: 'error' });
+      Toast.show(nameVal.error, { status: 'error' });
       return;
     }
 
@@ -40,99 +37,83 @@ export default function CategoryForm({ onSubmit, initialData = null, loading = f
       name: nameVal.value,
       type: currentType,
       icon,
-      color,
+      color: initialData?.color || (currentType === 'income' ? '#059669' : '#52525b'),
     });
   }
 
   function handleTypeChange(newType) {
-    if (fixedType) return; // No permitir cambio si está fijo
+    if (fixedType) return;
     setType(newType);
-    // Reset icon al cambiar tipo
-    setIcon(newType === 'income' ? '💼' : '📋');
+    setIcon(newType === 'income' ? 'briefcase' : 'tag');
   }
 
   return (
-    <form onSubmit={handleSubmit} className="entity-form">
-      {/* Tipo de categoría */}
+    <form onSubmit={handleSubmit} className="space-y-4">
       {!fixedType && (
-        <div className="entity-form__field">
-          <label className="entity-form__label">Tipo de categoría</label>
-          <div className="entity-form__toggle">
+        <div className="space-y-1.5">
+          <Label>Tipo de categoría</Label>
+          <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
               onClick={() => handleTypeChange('income')}
-              className={`entity-form__toggle-btn ${currentType === 'income' ? 'entity-form__toggle-btn--income' : ''}`}
+              className={cn(
+                'flex items-center justify-center gap-2 rounded-lg border py-2.5 text-xs font-semibold transition-all cursor-pointer',
+                currentType === 'income'
+                  ? 'border-emerald-500/40 bg-income-subtle text-income'
+                  : 'border-border bg-background text-muted-foreground hover:bg-muted/50'
+              )}
             >
-              📈 Ingreso
+              <ArrowUpRight className="size-4" />
+              <span>Ingreso</span>
             </button>
             <button
               type="button"
               onClick={() => handleTypeChange('expense')}
-              className={`entity-form__toggle-btn ${currentType === 'expense' ? 'entity-form__toggle-btn--expense' : ''}`}
+              className={cn(
+                'flex items-center justify-center gap-2 rounded-lg border py-2.5 text-xs font-semibold transition-all cursor-pointer',
+                currentType === 'expense'
+                  ? 'border-rose-500/40 bg-expense-subtle text-expense'
+                  : 'border-border bg-background text-muted-foreground hover:bg-muted/50'
+              )}
             >
-              📉 Gasto
+              <ArrowDownLeft className="size-4" />
+              <span>Gasto</span>
             </button>
           </div>
         </div>
       )}
 
-      {/* Nombre */}
-      <div className="entity-form__field">
-        <label htmlFor="category-name" className="entity-form__label">
-          Nombre
-        </label>
-        <input
+      <div className="space-y-1.5">
+        <Label htmlFor="category-name">Nombre</Label>
+        <Input
           id="category-name"
           type="text"
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder={currentType === 'income' ? 'Ej: Bonus anual' : 'Ej: Comida rápida'}
           required
-          className="entity-form__input"
         />
       </div>
 
-      {/* Icono */}
-      <div className="entity-form__field">
-        <label className="entity-form__label">Icono</label>
-        <div className="entity-form__icon-grid">
-          {availableIcons.map((emoji) => (
-            <button
-              key={emoji}
-              type="button"
-              onClick={() => setIcon(emoji)}
-              className={`entity-form__icon-btn ${icon === emoji ? 'entity-form__icon-btn--active' : ''}`}
-            >
-              {emoji}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Color */}
-      <div className="entity-form__field">
-        <label htmlFor="category-color" className="entity-form__label">
-          Color
-        </label>
-        <input
-          id="category-color"
-          type="color"
-          value={color}
-          onChange={(e) => setColor(e.target.value)}
-          className="entity-form__color"
+      <div className="space-y-1.5">
+        <Label>Icono</Label>
+        <IconPicker
+          options={availableIcons}
+          value={icon}
+          onChange={setIcon}
+          fallback={currentType === 'income' ? 'briefcase' : 'tag'}
         />
       </div>
 
-      {/* Botones */}
-      <div className="entity-form__actions">
+      <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
         {onCancel && (
-          <button type="button" onClick={onCancel} className="entity-form__btn entity-form__btn--secondary">
+          <Button type="button" variant="outline" onClick={onCancel} disabled={loading}>
             Cancelar
-          </button>
+          </Button>
         )}
-        <button type="submit" disabled={loading || !name.trim()} className="entity-form__btn entity-form__btn--primary">
+        <Button type="submit" disabled={loading || !name.trim()}>
           {loading ? 'Guardando...' : initialData ? 'Actualizar' : 'Crear categoría'}
-        </button>
+        </Button>
       </div>
     </form>
   );

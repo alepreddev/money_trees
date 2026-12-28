@@ -1,4 +1,14 @@
 import { useState, useMemo } from 'react';
+import {
+  Calendar,
+  ChevronLeft,
+  ChevronRight,
+  Loader2,
+  PieChart,
+  Plus,
+  Scale,
+  Target,
+} from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useBudgets } from '@/hooks/useBudgets';
 import { useSavingGoals } from '@/hooks/useSavingGoals';
@@ -9,21 +19,21 @@ import Assistant503020 from '@/components/Assistant503020';
 import SavingGoalCard from '@/components/SavingGoalCard';
 import SavingGoalForm from '@/components/SavingGoalForm';
 import Modal from '@/components/Modal';
-import { Toast } from '@/lib/alerts/alerts';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Progress } from '@/components/ui/progress';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Toast } from '@/lib/toast';
 import { DEFAULT_CURRENCY, formatCurrency } from '@/lib/currency';
 import { MONTH_NAMES } from '@/lib/date';
 import { getFriendlyErrorMessage } from '@/lib/errors';
-import '@/styles/budgets.css';
+import { cn } from '@/lib/utils';
 
-/**
- * BudgetsPage — Vista de Presupuestos Mensuales, Asistente 50/30/20 y Metas de Ahorro (multimoneda).
- */
 export default function BudgetsPage() {
   const { preferredCurrency } = useAuth();
-  const [activeTab, setActiveTab] = useState('budgets'); // 'budgets' | 'rule' | 'goals'
+  const [activeTab, setActiveTab] = useState('budgets');
   const [selectedCurrency, setSelectedCurrency] = useState(null);
 
-  // Hooks de datos
   const {
     month,
     year,
@@ -70,44 +80,37 @@ export default function BudgetsPage() {
     percentage: 0,
   };
 
-  // Estados modales
   const [showBudgetModal, setShowBudgetModal] = useState(false);
   const [editingBudget, setEditingBudget] = useState(null);
   const [showGoalModal, setShowGoalModal] = useState(false);
   const [editingGoal, setEditingGoal] = useState(null);
   const [formLoading, setFormLoading] = useState(false);
 
-  // --- Handlers Presupuestos ---
   async function handleBudgetSubmit(data) {
     setFormLoading(true);
     const { error } = await upsertBudget(data);
     setFormLoading(false);
 
     if (error) {
-      Toast.show(getFriendlyErrorMessage(error, 'Error al guardar presupuesto'), { type: 'ios', status: 'error' });
+      Toast.show(getFriendlyErrorMessage(error, 'Error al guardar presupuesto'), { status: 'error' });
     } else {
-      Toast.show('¡Presupuesto actualizado con éxito!', { type: 'ios', status: 'success' });
+      Toast.show('¡Presupuesto actualizado con éxito!', { status: 'success' });
       setShowBudgetModal(false);
       setEditingBudget(null);
     }
   }
 
-  // --- Handlers Metas de Ahorro ---
   async function handleGoalSubmit(data) {
     setFormLoading(true);
-    let result;
-    if (editingGoal) {
-      result = await updateGoal(editingGoal.id, data);
-    } else {
-      result = await createGoal(data);
-    }
+    const result = editingGoal
+      ? await updateGoal(editingGoal.id, data)
+      : await createGoal(data);
     setFormLoading(false);
 
     if (result.error) {
-      Toast.show(getFriendlyErrorMessage(result.error, 'Error al guardar meta'), { type: 'ios', status: 'error' });
+      Toast.show(getFriendlyErrorMessage(result.error, 'Error al guardar meta'), { status: 'error' });
     } else {
       Toast.show(editingGoal ? 'Meta actualizada con éxito' : '¡Meta creada con éxito!', {
-        type: 'ios',
         status: 'success',
       });
       setShowGoalModal(false);
@@ -116,181 +119,201 @@ export default function BudgetsPage() {
   }
 
   return (
-    <div className="budgets-page">
-      {/* Encabezado Principal estandarizado */}
-      <header className="page-header">
-        <div className="page-header__row">
-          <div>
-            <h2 className="page-header__title">Estabilidad & Presupuestos</h2>
-            <p className="page-header__subtitle">
-              Controla tus techos de gasto, planifica tus metas y evita sobrecostos
-            </p>
-          </div>
-
-          {activeTab === 'budgets' && (
-            <button
-              onClick={() => {
-                setEditingBudget(null);
-                setShowBudgetModal(true);
-              }}
-              className="page-header__action"
-            >
-              + Nuevo Presupuesto
-            </button>
-          )}
-
-          {activeTab === 'goals' && (
-            <button
-              onClick={() => {
-                setEditingGoal(null);
-                setShowGoalModal(true);
-              }}
-              className="page-header__action"
-            >
-              + Nueva Meta / Fondo
-            </button>
-          )}
+    <div className="space-y-6">
+      {/* Header */}
+      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">
+            Estabilidad & Presupuestos
+          </h1>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Controla tus techos de gasto, planifica metas de ahorro y evita sobrecostos
+          </p>
         </div>
-      </header>
 
-      {/* Navegación por pestañas estilo cápsula */}
-      <div className="categories-filters" style={{ marginBottom: '2rem' }}>
-        <button
-          onClick={() => setActiveTab('budgets')}
-          className={`filter-btn ${activeTab === 'budgets' ? 'filter-btn--active' : ''}`}
-        >
-          📊 Presupuestos Mensuales
-        </button>
-        <button
-          onClick={() => setActiveTab('rule')}
-          className={`filter-btn ${activeTab === 'rule' ? 'filter-btn--active' : ''}`}
-        >
-          🧠 Asistente 50/30/20
-        </button>
-        <button
-          onClick={() => setActiveTab('goals')}
-          className={`filter-btn ${activeTab === 'goals' ? 'filter-btn--active' : ''}`}
-        >
-          🎯 Metas & Fondo de Emergencia
-        </button>
-      </div>
-
-      {/* ================= PESTAÑA 1: PRESUPUESTOS ================= */}
-      {activeTab === 'budgets' && (
-        <section className="tab-pane">
-          {/* Navegador de mes y año estándar */}
-          <div className="tx-month-nav">
-            <button onClick={goToPreviousMonth} className="tx-month-nav__btn" aria-label="Mes anterior">
-              ←
-            </button>
-            <div className="tx-month-nav__current" onClick={goToCurrentMonth} title="Volver al mes actual">
-              <span className="tx-month-nav__month">{MONTH_NAMES[month - 1]}</span>
-              <span className="tx-month-nav__year">{year}</span>
-            </div>
-            <button onClick={goToNextMonth} className="tx-month-nav__btn" aria-label="Mes siguiente">
-              →
-            </button>
-          </div>
-
-          {/* Selector de moneda para presupuestos si existen en varias divisas */}
-          {budgetCurrencies.length > 1 && (
-            <div className="categories-filters" style={{ marginBottom: '1.25rem' }}>
-              {budgetCurrencies.map((cur) => (
-                <button
-                  key={cur}
-                  type="button"
-                  onClick={() => setSelectedCurrency(cur)}
-                  className={`filter-btn ${activeCurrency === cur ? 'filter-btn--active' : ''}`}
-                >
-                  💱 {cur}
-                </button>
-              ))}
-            </div>
-          )}
-
-          {/* Tarjeta de Resumen Global del Mes */}
-          <div
-            className="budget-summary-banner"
-            style={{
-              backgroundColor: 'var(--color-surface)',
-              padding: '1.5rem',
-              borderRadius: 'var(--radius-lg)',
-              marginBottom: '2rem',
-              border: '1px solid var(--color-border)',
-              boxShadow: 'var(--shadow-sm)',
+        {activeTab === 'budgets' && (
+          <Button
+            size="sm"
+            onClick={() => {
+              setEditingBudget(null);
+              setShowBudgetModal(true);
             }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
-              <span style={{ fontWeight: 600, color: 'var(--color-text-secondary)', fontSize: '0.875rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                Consumo Total del Período ({activeCurrency})
-              </span>
-              <span style={{ fontWeight: 800, fontSize: '1.25rem', color: 'var(--color-text)' }}>
-                {formatCurrency(activeTotals.totalSpentInBudgets, activeCurrency, { showCode: true })} / {formatCurrency(activeTotals.totalLimit, activeCurrency, { showCode: true })}
-              </span>
+            <Plus className="size-4" />
+            <span>Nuevo presupuesto</span>
+          </Button>
+        )}
+
+        {activeTab === 'goals' && (
+          <Button
+            size="sm"
+            onClick={() => {
+              setEditingGoal(null);
+              setShowGoalModal(true);
+            }}
+          >
+            <Plus className="size-4" />
+            <span>Nueva meta</span>
+          </Button>
+        )}
+      </header>
+
+      {/* Radix Tabs */}
+      <Tabs value={activeTab} onValueChange={setActiveTab}>
+        <TabsList className="w-full sm:w-fit overflow-x-auto">
+          <TabsTrigger value="budgets">
+            <PieChart className="size-3.5" />
+            <span>Presupuestos</span>
+          </TabsTrigger>
+          <TabsTrigger value="rule">
+            <Scale className="size-3.5" />
+            <span>Asistente 50/30/20</span>
+          </TabsTrigger>
+          <TabsTrigger value="goals">
+            <Target className="size-3.5" />
+            <span>Metas & Emergencia</span>
+          </TabsTrigger>
+        </TabsList>
+
+        {/* PESTAÑA 1: PRESUPUESTOS */}
+        <TabsContent value="budgets" className="space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="inline-flex items-center gap-1 rounded-lg border border-border bg-card p-1 shadow-xs">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                onClick={goToPreviousMonth}
+                aria-label="Mes anterior"
+              >
+                <ChevronLeft className="size-4" />
+              </Button>
+              <button
+                type="button"
+                onClick={goToCurrentMonth}
+                title="Volver al mes actual"
+                className="inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-semibold text-foreground hover:bg-muted transition-colors cursor-pointer"
+              >
+                <Calendar className="size-3.5 text-muted-foreground" />
+                <span>{MONTH_NAMES[month - 1]}</span>
+                <span className="text-muted-foreground font-normal">{year}</span>
+              </button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                onClick={goToNextMonth}
+                aria-label="Mes siguiente"
+              >
+                <ChevronRight className="size-4" />
+              </Button>
             </div>
-            <div className="budget-card__progress-bar" style={{ height: '12px' }}>
-              <div
-                className="budget-card__progress-fill"
-                style={{
-                  width: `${Math.min(100, activeTotals.percentage)}%`,
-                  backgroundColor: activeTotals.percentage > 100 ? '#ef4444' : activeTotals.percentage > 80 ? '#f59e0b' : '#10b981',
-                }}
-              />
-            </div>
+
+            {budgetCurrencies.length > 1 && (
+              <div className="inline-flex items-center gap-1 rounded-lg border border-border bg-muted/50 p-1">
+                {budgetCurrencies.map((cur) => (
+                  <button
+                    key={cur}
+                    type="button"
+                    onClick={() => setSelectedCurrency(cur)}
+                    className={cn(
+                      'rounded-md px-3 py-1 text-xs font-medium transition-all cursor-pointer',
+                      activeCurrency === cur
+                        ? 'bg-background text-foreground shadow-xs font-semibold dark:bg-zinc-900'
+                        : 'text-muted-foreground hover:text-foreground'
+                    )}
+                  >
+                    {cur}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
-          {/* Grid de Presupuestos */}
+          {/* Resumen Global del Mes */}
+          <Card className="p-5 space-y-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Consumo Total del Período ({activeCurrency})
+              </span>
+              <span className="text-lg font-bold tabular-nums text-foreground">
+                {formatCurrency(activeTotals.totalSpentInBudgets, activeCurrency, { showCode: true })}{' '}
+                <span className="text-muted-foreground font-normal text-sm">
+                  / {formatCurrency(activeTotals.totalLimit, activeCurrency, { showCode: true })}
+                </span>
+              </span>
+            </div>
+            <Progress
+              value={Math.min(100, activeTotals.percentage)}
+              className="h-2.5"
+              indicatorClassName={cn(
+                activeTotals.percentage > 100
+                  ? 'bg-expense'
+                  : activeTotals.percentage > 80
+                    ? 'bg-warning'
+                    : 'bg-foreground'
+              )}
+            />
+          </Card>
+
           {budgetsLoading ? (
-            <div className="loading-state" style={{ padding: '3rem', textAlign: 'center', color: 'var(--color-text-secondary)' }}>
-              Cargando presupuestos del mes...
+            <div className="flex items-center justify-center gap-2 py-16 text-xs text-muted-foreground">
+              <Loader2 className="size-4 animate-spin" />
+              <span>Cargando presupuestos del mes...</span>
             </div>
           ) : filteredBudgets.length === 0 ? (
-            <div className="empty-state" style={{ textAlign: 'center', padding: '4rem 1rem', background: 'var(--color-surface)', borderRadius: 'var(--radius-lg)', border: '1px dashed var(--color-border)' }}>
-              <span style={{ fontSize: '3rem', display: 'block', marginBottom: '1rem' }}>📊</span>
-              <h3 style={{ margin: '0 0 0.5rem 0', color: 'var(--color-text)' }}>Sin presupuestos definidos</h3>
-              <p style={{ color: 'var(--color-text-secondary)', margin: '0 0 1.5rem 0' }}>
-                No tienes techos de gasto para {MONTH_NAMES[month - 1]} {year}.
-              </p>
-              <button
+            <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-card/50 px-6 py-14 text-center space-y-3">
+              <div className="flex size-11 items-center justify-center rounded-xl border border-border bg-muted text-foreground">
+                <PieChart className="size-5" strokeWidth={1.75} />
+              </div>
+              <div>
+                <h3 className="text-sm font-semibold text-foreground">Sin presupuestos definidos</h3>
+                <p className="text-xs text-muted-foreground mt-1">
+                  No tienes techos de gasto para {MONTH_NAMES[month - 1]} {year}.
+                </p>
+              </div>
+              <Button
+                size="sm"
                 onClick={() => {
                   setEditingBudget(null);
                   setShowBudgetModal(true);
                 }}
-                className="entity-form__btn entity-form__btn--primary"
               >
-                + Crear Primer Presupuesto
-              </button>
+                <Plus className="size-4" />
+                <span>Crear primer presupuesto</span>
+              </Button>
             </div>
           ) : (
-            <div className="accounts-grid">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {filteredBudgets.map((b) => (
                 <BudgetCard
                   key={b.id}
                   budget={b}
-                  onEdit={(item) => {
-                    setEditingBudget(item);
-                  }}
+                  onEdit={(item) => setEditingBudget(item)}
                   onDelete={deleteBudget}
                 />
               ))}
             </div>
           )}
-        </section>
-      )}
+        </TabsContent>
 
-      {/* ================= PESTAÑA 2: ASISTENTE 50/30/20 ================= */}
-      {activeTab === 'rule' && (
-        <section className="tab-pane">
+        {/* PESTAÑA 2: ASISTENTE 50/30/20 */}
+        <TabsContent value="rule" className="space-y-4">
           {budgetCurrencies.length > 1 && (
-            <div className="categories-filters" style={{ marginBottom: '1.25rem' }}>
+            <div className="inline-flex items-center gap-1 rounded-lg border border-border bg-muted/50 p-1">
               {budgetCurrencies.map((cur) => (
                 <button
                   key={cur}
                   type="button"
                   onClick={() => setSelectedCurrency(cur)}
-                  className={`filter-btn ${activeCurrency === cur ? 'filter-btn--active' : ''}`}
+                  className={cn(
+                    'rounded-md px-3 py-1 text-xs font-medium transition-all cursor-pointer',
+                    activeCurrency === cur
+                      ? 'bg-background text-foreground shadow-xs font-semibold dark:bg-zinc-900'
+                      : 'text-muted-foreground hover:text-foreground'
+                  )}
                 >
-                  💱 {cur}
+                  {cur}
                 </button>
               ))}
             </div>
@@ -300,35 +323,39 @@ export default function BudgetsPage() {
             totalBudgetLimit={activeTotals.totalLimit}
             currency={activeCurrency}
           />
-        </section>
-      )}
+        </TabsContent>
 
-      {/* ================= PESTAÑA 3: METAS Y FONDO ================= */}
-      {activeTab === 'goals' && (
-        <section className="tab-pane">
+        {/* PESTAÑA 3: METAS DE AHORRO */}
+        <TabsContent value="goals">
           {goalsLoading ? (
-            <div className="loading-state" style={{ padding: '3rem', textAlign: 'center', color: 'var(--color-text-secondary)' }}>
-              Cargando metas de ahorro...
+            <div className="flex items-center justify-center gap-2 py-16 text-xs text-muted-foreground">
+              <Loader2 className="size-4 animate-spin" />
+              <span>Cargando metas de ahorro...</span>
             </div>
           ) : goals.length === 0 ? (
-            <div className="empty-state" style={{ textAlign: 'center', padding: '4rem 1rem', background: 'var(--color-surface)', borderRadius: 'var(--radius-lg)', border: '1px dashed var(--color-border)' }}>
-              <span style={{ fontSize: '3rem', display: 'block', marginBottom: '1rem' }}>🎯</span>
-              <h3 style={{ margin: '0 0 0.5rem 0', color: 'var(--color-text)' }}>Sin metas de ahorro</h3>
-              <p style={{ color: 'var(--color-text-secondary)', margin: '0 0 1.5rem 0' }}>
-                Crea tu fondo de emergencia o planifica tus ahorros a futuro.
-              </p>
-              <button
+            <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-card/50 px-6 py-14 text-center space-y-3">
+              <div className="flex size-11 items-center justify-center rounded-xl border border-border bg-muted text-foreground">
+                <Target className="size-5" strokeWidth={1.75} />
+              </div>
+              <div>
+                <h3 className="text-sm font-semibold text-foreground">Sin metas de ahorro</h3>
+                <p className="text-xs text-muted-foreground mt-1">
+                  Crea tu fondo de emergencia o planifica tus ahorros a futuro.
+                </p>
+              </div>
+              <Button
+                size="sm"
                 onClick={() => {
                   setEditingGoal(null);
                   setShowGoalModal(true);
                 }}
-                className="entity-form__btn entity-form__btn--primary"
               >
-                + Crear Mi Primera Meta
-              </button>
+                <Plus className="size-4" />
+                <span>Crear mi primera meta</span>
+              </Button>
             </div>
           ) : (
-            <div className="accounts-grid">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {goals.map((g) => (
                 <SavingGoalCard
                   key={g.id}
@@ -343,10 +370,10 @@ export default function BudgetsPage() {
               ))}
             </div>
           )}
-        </section>
-      )}
+        </TabsContent>
+      </Tabs>
 
-      {/* --- Modal: Crear / Editar Presupuesto --- */}
+      {/* Modal Presupuesto */}
       <Modal
         isOpen={showBudgetModal || !!editingBudget}
         onClose={() => {
@@ -354,7 +381,6 @@ export default function BudgetsPage() {
           setEditingBudget(null);
         }}
         title={editingBudget ? 'Editar Techo de Gasto' : 'Nuevo Presupuesto Mensual'}
-        animation="top"
       >
         <BudgetForm
           categories={categories}
@@ -369,7 +395,7 @@ export default function BudgetsPage() {
         />
       </Modal>
 
-      {/* --- Modal: Crear / Editar Meta de Ahorro --- */}
+      {/* Modal Meta */}
       <Modal
         isOpen={showGoalModal}
         onClose={() => {
@@ -377,7 +403,6 @@ export default function BudgetsPage() {
           setEditingGoal(null);
         }}
         title={editingGoal ? 'Editar Meta de Ahorro' : 'Nueva Meta o Fondo'}
-        animation="bottom"
       >
         <SavingGoalForm
           initialData={editingGoal}

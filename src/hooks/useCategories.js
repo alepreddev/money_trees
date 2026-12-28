@@ -55,7 +55,7 @@ export function useCategories() {
     ]);
   }
 
-  async function createCategory({ name, type, icon = '📋', color = '#8b5cf6' }) {
+  async function createCategory({ name, type, icon = 'tag', color = '#52525b' }) {
     if (!user) return { data: null, error: { message: 'No autenticado' } };
 
     if (!['income', 'expense'].includes(type)) {
