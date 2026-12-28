@@ -129,8 +129,9 @@ export default function SavingGoalCard({ goal, onEdit, onDelete, onContribute })
 
         <div className="goal-card__footer">
           <button
+            type="button"
             onClick={() => setShowContributeModal(true)}
-            className="btn btn--primary btn--sm"
+            className="entity-form__btn entity-form__btn--primary"
             style={{ width: '100%' }}
           >
             ＋ Aportar a la Meta
@@ -138,7 +139,7 @@ export default function SavingGoalCard({ goal, onEdit, onDelete, onContribute })
         </div>
       </article>
 
-      {/* Modal para aportar */}
+      {/* Modal para aportar (clases estandarizadas .entity-form — UI_STANDARDS.md) */}
       <Modal
         isOpen={showContributeModal}
         onClose={() => setShowContributeModal(false)}
@@ -148,11 +149,13 @@ export default function SavingGoalCard({ goal, onEdit, onDelete, onContribute })
       >
         <form onSubmit={handleContributeSubmit} className="entity-form">
           <p style={{ color: 'var(--color-text-secondary)', fontSize: '0.9rem', margin: 0 }}>
-            Simula o registra el desvío de dinero hacia esta hucha virtual de ahorro.
+            Registra un aporte hacia esta hucha virtual de ahorro.
           </p>
 
-          <div className="form-group">
-            <label htmlFor="contrib-val">Monto a Aportar ({goalCurrency})</label>
+          <div className="entity-form__field">
+            <label htmlFor="contrib-val" className="entity-form__label">
+              Monto a Aportar ({goalCurrency})
+            </label>
             <input
               id="contrib-val"
               type="number"
@@ -161,24 +164,25 @@ export default function SavingGoalCard({ goal, onEdit, onDelete, onContribute })
               placeholder="Ej: 100.00"
               value={contribAmount}
               onChange={(e) => setContribAmount(e.target.value)}
-              className="form-input"
+              className="entity-form__input"
               required
               autoFocus
             />
           </div>
 
-          <div className="form-actions">
+          <div className="entity-form__actions">
             <button
               type="button"
               onClick={() => setShowContributeModal(false)}
-              className="btn btn--secondary"
+              disabled={contribLoading}
+              className="entity-form__btn entity-form__btn--secondary"
             >
               Cancelar
             </button>
             <button
               type="submit"
               disabled={contribLoading}
-              className="btn btn--primary"
+              className="entity-form__btn entity-form__btn--primary"
             >
               {contribLoading ? 'Guardando...' : 'Confirmar Aporte'}
             </button>

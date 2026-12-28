@@ -91,15 +91,7 @@ export default function AccountsPage() {
     return toggleArchiveAccount(id, nextIsActive);
   }
 
-  // --- Render ---
-  if (loading) {
-    return (
-      <div className="loading-screen">
-        <p>Cargando cuentas...</p>
-      </div>
-    );
-  }
-
+  // --- Render (sin desmontar header durante carga — UI_STANDARDS.md) ---
   return (
     <div className="accounts-page">
       {/* Header */}
@@ -165,7 +157,11 @@ export default function AccountsPage() {
       </section>
 
       {/* Lista de cuentas activas */}
-      {activeAccounts.length === 0 && archivedAccounts.length === 0 ? (
+      {loading ? (
+        <div className="loading-state" style={{ padding: '3rem', textAlign: 'center', color: 'var(--color-text-secondary)' }}>
+          Cargando cuentas...
+        </div>
+      ) : activeAccounts.length === 0 && archivedAccounts.length === 0 ? (
         <div className="empty-state">
           <span className="empty-state__icon">🏦</span>
           <h3 className="empty-state__title">No tienes cuentas aún</h3>

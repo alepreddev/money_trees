@@ -97,15 +97,7 @@ export default function CategoriesPage() {
     return deleteCategory(id);
   }
 
-  // --- Render ---
-  if (loading) {
-    return (
-      <div className="loading-screen">
-        <p>Cargando categorías...</p>
-      </div>
-    );
-  }
-
+  // --- Render (sin desmontar header ni filtros durante carga — UI_STANDARDS.md) ---
   return (
     <div className="categories-page">
       {/* Header */}
@@ -163,50 +155,59 @@ export default function CategoriesPage() {
         </span>
       </div>
 
-      {/* Categorías personalizadas */}
-      {customCategories.length > 0 && (
-        <section className="categories-section">
-          <h3 className="categories-section__title">Mis categorías</h3>
-          <div className="categories-list">
-            {customCategories.map((cat) => (
-              <CategoryCard
-                key={cat.id}
-                category={cat}
-                onEdit={(c) => {
-                  setFormError(null);
-                  setEditingCategory(c);
-                }}
-                onDelete={handleDelete}
-              />
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Categorías del sistema */}
-      {systemCategories.length > 0 && (
-        <section className="categories-section">
-          <h3 className="categories-section__title">Categorías del sistema</h3>
-          <div className="categories-list">
-            {systemCategories.map((cat) => (
-              <CategoryCard
-                key={cat.id}
-                category={cat}
-              />
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Estado vacío */}
-      {filteredCategories.length === 0 && (
-        <div className="empty-state">
-          <span className="empty-state__icon">📋</span>
-          <h3 className="empty-state__title">No hay categorías</h3>
-          <p className="empty-state__text">
-            No se encontraron categorías con este filtro.
-          </p>
+      {/* Listado con carga localizada */}
+      {loading ? (
+        <div className="loading-state" style={{ padding: '3rem', textAlign: 'center', color: 'var(--color-text-secondary)' }}>
+          Cargando categorías...
         </div>
+      ) : (
+        <>
+          {/* Categorías personalizadas */}
+          {customCategories.length > 0 && (
+            <section className="categories-section">
+              <h3 className="categories-section__title">Mis categorías</h3>
+              <div className="categories-list">
+                {customCategories.map((cat) => (
+                  <CategoryCard
+                    key={cat.id}
+                    category={cat}
+                    onEdit={(c) => {
+                      setFormError(null);
+                      setEditingCategory(c);
+                    }}
+                    onDelete={handleDelete}
+                  />
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* Categorías del sistema */}
+          {systemCategories.length > 0 && (
+            <section className="categories-section">
+              <h3 className="categories-section__title">Categorías del sistema</h3>
+              <div className="categories-list">
+                {systemCategories.map((cat) => (
+                  <CategoryCard
+                    key={cat.id}
+                    category={cat}
+                  />
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* Estado vacío */}
+          {filteredCategories.length === 0 && (
+            <div className="empty-state">
+              <span className="empty-state__icon">📋</span>
+              <h3 className="empty-state__title">No hay categorías</h3>
+              <p className="empty-state__text">
+                No se encontraron categorías con este filtro.
+              </p>
+            </div>
+          )}
+        </>
       )}
 
       {/* Modal: Crear categoría */}

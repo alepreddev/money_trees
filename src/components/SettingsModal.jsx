@@ -113,7 +113,7 @@ export default function SettingsModal({ isOpen, onClose, user, profile, onSignOu
       <div className="settings-section">
         <h3 className="settings-section__title">Personalizar Apariencia</h3>
         <p className="settings-section__desc">
-          Adapta la interfaz visual a tu estilo. (Las especificaciones de color se definirán en la siguiente fase).
+          Elige el modo de visualización y la paleta de acento que mejor se adapte a tu estilo.
         </p>
 
         <div style={{ marginBottom: '1.5rem' }}>
