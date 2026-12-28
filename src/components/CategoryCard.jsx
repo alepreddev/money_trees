@@ -33,9 +33,7 @@ export default function CategoryCard({ category, onEdit, onDelete }) {
         )}
       >
         <div className="flex items-center gap-3 min-w-0">
-          <div className="flex size-9 items-center justify-center rounded-lg border border-border bg-muted/60 text-foreground shrink-0">
-            <EntityIcon name={category.icon} fallback="tag" className="size-4" />
-          </div>
+          <EntityIcon name={category.icon} fallback="tag" className="size-4 text-foreground" />
           <div className="min-w-0">
             <h4 className="truncate text-sm font-medium text-foreground">{category.name}</h4>
             <span

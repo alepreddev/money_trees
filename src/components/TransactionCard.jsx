@@ -46,9 +46,7 @@ export default function TransactionCard({ transaction, onDelete }) {
     <>
       <article className="group flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 transition-colors hover:bg-muted/40">
         <div className="flex items-center gap-3 min-w-0 flex-1">
-          <div className="flex size-10 items-center justify-center rounded-lg border border-border bg-muted/60 text-foreground shrink-0">
-            <EntityIcon name={iconName} fallback="banknote" className="size-4" />
-          </div>
+          <EntityIcon name={iconName} fallback="banknote" className="size-5 text-foreground" />
 
           <div className="min-w-0 flex-1">
             <h4 className="truncate text-sm font-medium text-foreground">{title}</h4>

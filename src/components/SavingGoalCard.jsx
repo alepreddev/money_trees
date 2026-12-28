@@ -73,9 +73,7 @@ export default function SavingGoalCard({ goal, onEdit, onDelete, onContribute })
         <div className="space-y-4">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="flex size-10 items-center justify-center rounded-lg border border-border bg-muted/60 text-foreground shrink-0">
-                <EntityIcon name={goal.icon} fallback="target" className="size-4" />
-              </div>
+              <EntityIcon name={goal.icon} fallback="target" className="size-5 text-foreground" />
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5 flex-wrap">
                   <h4 className="truncate text-sm font-semibold text-foreground">{goal.name}</h4>

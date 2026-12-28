@@ -75,9 +75,7 @@ export default function RegisterPage() {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background p-4">
         <div className="w-full max-w-md rounded-2xl border border-border bg-card p-8 text-center space-y-4">
-          <div className="mx-auto flex size-12 items-center justify-center rounded-xl border border-border bg-muted text-foreground">
-            <CheckCircle2 className="size-6" strokeWidth={1.75} />
-          </div>
+          <CheckCircle2 className="mx-auto size-8 text-foreground" strokeWidth={1.5} />
           <h2 className="text-lg font-semibold text-foreground">¡Revisa tu correo!</h2>
           <p className="text-xs text-muted-foreground leading-relaxed">
             Hemos enviado un enlace de confirmación a <strong className="text-foreground">{email}</strong>.

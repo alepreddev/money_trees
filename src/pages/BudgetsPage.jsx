@@ -263,9 +263,7 @@ export default function BudgetsPage() {
             </div>
           ) : filteredBudgets.length === 0 ? (
             <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-card/50 px-6 py-14 text-center space-y-3">
-              <div className="flex size-11 items-center justify-center rounded-xl border border-border bg-muted text-foreground">
-                <PieChart className="size-5" strokeWidth={1.75} />
-              </div>
+              <PieChart className="size-7 text-muted-foreground" strokeWidth={1.5} />
               <div>
                 <h3 className="text-sm font-semibold text-foreground">Sin presupuestos definidos</h3>
                 <p className="text-xs text-muted-foreground mt-1">
@@ -334,9 +332,7 @@ export default function BudgetsPage() {
             </div>
           ) : goals.length === 0 ? (
             <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-card/50 px-6 py-14 text-center space-y-3">
-              <div className="flex size-11 items-center justify-center rounded-xl border border-border bg-muted text-foreground">
-                <Target className="size-5" strokeWidth={1.75} />
-              </div>
+              <Target className="size-7 text-muted-foreground" strokeWidth={1.5} />
               <div>
                 <h3 className="text-sm font-semibold text-foreground">Sin metas de ahorro</h3>
                 <p className="text-xs text-muted-foreground mt-1">

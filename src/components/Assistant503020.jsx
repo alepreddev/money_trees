@@ -163,9 +163,7 @@ export default function Assistant503020({
               className="flex flex-col gap-3 rounded-xl border border-border bg-muted/30 p-5"
             >
               <div className="flex items-center justify-between">
-                <div className="flex size-9 items-center justify-center rounded-lg border border-border bg-card text-foreground">
-                  <Icon className="size-4" strokeWidth={1.75} />
-                </div>
+                <Icon className="size-5 text-foreground" strokeWidth={1.75} />
                 <Badge variant="default">{bucket.tag}</Badge>
               </div>
               <div>

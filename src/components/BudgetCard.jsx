@@ -38,9 +38,7 @@ export default function BudgetCard({ budget, onEdit, onDelete }) {
       <article className="flex flex-col gap-4 rounded-xl border border-border bg-card p-5 transition-all hover:border-app-accent-border hover:shadow-sm">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="flex size-10 items-center justify-center rounded-lg border border-border bg-muted/60 text-foreground shrink-0">
-              <EntityIcon name={catIcon} fallback="tag" className="size-4" />
-            </div>
+            <EntityIcon name={catIcon} fallback="tag" className="size-5 text-foreground" />
             <div className="min-w-0">
               <h4 className="truncate text-sm font-semibold text-foreground">{catName}</h4>
               <span className="text-[11px] text-muted-foreground">{budget.currency}</span>

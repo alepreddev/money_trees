@@ -212,9 +212,7 @@ export default function DashboardPage() {
                   <span className="text-xs font-medium text-muted-foreground">
                     Ingresos · {currentMonthLabel}
                   </span>
-                  <div className="flex size-8 items-center justify-center rounded-lg border border-border bg-muted/50 text-foreground">
-                    <ArrowUpRight className="size-4" strokeWidth={1.75} />
-                  </div>
+                  <ArrowUpRight className="size-4 text-muted-foreground" strokeWidth={1.75} />
                 </div>
                 <p className="text-2xl sm:text-3xl font-bold tracking-tight tabular-nums text-income">
                   {fmt(monthSummary.totalIncome)}
@@ -226,9 +224,7 @@ export default function DashboardPage() {
                   <span className="text-xs font-medium text-muted-foreground">
                     Gastos · {currentMonthLabel}
                   </span>
-                  <div className="flex size-8 items-center justify-center rounded-lg border border-border bg-muted/50 text-foreground">
-                    <ArrowDownLeft className="size-4" strokeWidth={1.75} />
-                  </div>
+                  <ArrowDownLeft className="size-4 text-muted-foreground" strokeWidth={1.75} />
                 </div>
                 <div className="flex items-baseline justify-between gap-2 flex-wrap">
                   <p className="text-2xl sm:text-3xl font-bold tracking-tight tabular-nums text-expense">
@@ -284,13 +280,11 @@ export default function DashboardPage() {
                           className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
                         >
                           <div className="flex items-center gap-3 min-w-0">
-                            <div className="flex size-9 items-center justify-center rounded-lg border border-border bg-muted/50 text-foreground shrink-0">
-                              <EntityIcon
-                                name={tx.type === 'transfer' ? 'arrow-left-right' : tx.category?.icon}
-                                fallback="banknote"
-                                className="size-4"
-                              />
-                            </div>
+                            <EntityIcon
+                              name={tx.type === 'transfer' ? 'arrow-left-right' : tx.category?.icon}
+                              fallback="banknote"
+                              className="size-4 text-muted-foreground"
+                            />
                             <div className="min-w-0">
                               <p className="truncate text-sm font-medium text-foreground">
                                 {tx.description ||
@@ -402,9 +396,7 @@ export default function DashboardPage() {
                         className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <div className="flex size-8 items-center justify-center rounded-lg border border-border bg-muted/50 text-foreground shrink-0">
-                            <EntityIcon name={acc.icon} fallback="wallet" className="size-4" />
-                          </div>
+                          <EntityIcon name={acc.icon} fallback="wallet" className="size-4 text-muted-foreground" />
                           <span className="truncate text-sm font-medium text-foreground">
                             {acc.name}
                           </span>

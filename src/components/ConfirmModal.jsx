@@ -40,9 +40,7 @@ export default function ConfirmModal({
     <Dialog open={isOpen} onOpenChange={(open) => { if (!open && !confirming) onClose(); }}>
       <DialogContent className="max-w-md p-6 pb-5">
         <DialogHeader className="items-center text-center pr-0 gap-3">
-          <div className="flex size-10 items-center justify-center rounded-xl border border-border bg-muted text-foreground">
-            <Trash2 className="size-5" strokeWidth={1.75} />
-          </div>
+          <Trash2 className="size-6 text-muted-foreground" strokeWidth={1.75} />
           <DialogTitle className="text-base font-semibold text-foreground">
             {title}
           </DialogTitle>

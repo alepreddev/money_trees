@@ -298,9 +298,7 @@ export default function TransactionsPage() {
         </div>
       ) : transactions.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-card/50 px-6 py-14 text-center space-y-3">
-          <div className="flex size-11 items-center justify-center rounded-xl border border-border bg-muted text-foreground">
-            <ReceiptText className="size-5" strokeWidth={1.75} />
-          </div>
+          <ReceiptText className="size-7 text-muted-foreground" strokeWidth={1.5} />
           <div>
             <h3 className="text-sm font-semibold text-foreground">Sin movimientos este mes</h3>
             <p className="text-xs text-muted-foreground mt-1">

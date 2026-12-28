@@ -204,9 +204,7 @@ export default function CategoriesPage() {
 
           {filteredCategories.length === 0 && (
             <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-card/50 px-6 py-14 text-center space-y-2">
-              <div className="flex size-11 items-center justify-center rounded-xl border border-border bg-muted text-foreground">
-                <Tags className="size-5" strokeWidth={1.75} />
-              </div>
+              <Tags className="size-7 text-muted-foreground" strokeWidth={1.5} />
               <h3 className="text-sm font-semibold text-foreground">No hay categorías</h3>
               <p className="text-xs text-muted-foreground">
                 No se encontraron categorías con este filtro.
