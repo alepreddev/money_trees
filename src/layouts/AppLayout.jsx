@@ -52,7 +52,7 @@ export default function AppLayout() {
   return (
     <div className="min-h-screen flex flex-col bg-background text-foreground">
       {/* === HEADER === */}
-      <header className="sticky top-0 z-40 h-14 border-b border-border bg-background/85 backdrop-blur-md">
+      <header className="sticky top-0 z-40 h-14 bg-background/85 backdrop-blur-md">
         <div className="mx-auto flex h-full max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
           {/* Marca */}
           <NavLink to="/dashboard" className="flex items-center gap-2.5 shrink-0">
@@ -155,7 +155,7 @@ export default function AppLayout() {
       {/* === NAVEGACIÓN INFERIOR (Mobile) === */}
       <nav
         aria-label="Navegación móvil"
-        className="md:hidden fixed bottom-0 inset-x-0 z-40 h-16 border-t border-border bg-background/90 backdrop-blur-md px-2"
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 h-16 bg-background/90 backdrop-blur-md px-2"
       >
         <div className="mx-auto grid h-full max-w-md grid-cols-5 items-center">
           <NavLink

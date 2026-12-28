@@ -220,7 +220,7 @@ export default function SavingGoalForm({ initialData, onSubmit, loading, onCance
         />
       </div>
 
-      <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
+      <div className="flex items-center justify-end gap-2 pt-2">
         {onCancel && (
           <Button type="button" variant="outline" onClick={onCancel} disabled={loading}>
             Cancelar

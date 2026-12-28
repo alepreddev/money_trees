@@ -22,11 +22,11 @@ export default function Modal({ isOpen, onClose, title, children, sizeClass = ''
     <Dialog open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent className={cn('flex flex-col p-0 overflow-hidden', maxWidthClass)}>
         {title && (
-          <DialogHeader className="px-6 pt-5 pb-3 border-b border-border shrink-0">
+          <DialogHeader className="px-6 pt-5 pb-1 shrink-0">
             <DialogTitle>{title}</DialogTitle>
           </DialogHeader>
         )}
-        <div className="overflow-y-auto px-6 py-5 max-h-[calc(88vh-4.5rem)]">
+        <div className="overflow-y-auto px-6 pt-3 pb-5 max-h-[calc(88vh-4.5rem)]">
           {children}
         </div>
       </DialogContent>
