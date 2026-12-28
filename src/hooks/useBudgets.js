@@ -7,6 +7,9 @@ import { DEFAULT_CURRENCY, normalizeCurrency, roundMoney } from '@/lib/currency'
 import { getMonthDateRange } from '@/lib/date';
 import { getOrderedCurrencies } from '@/lib/finance';
 
+const EMPTY_BUDGETS = [];
+const EMPTY_MAP = {};
+
 /**
  * useBudgets — Hook reactivo (TanStack Query) para presupuestos mensuales multimoneda
  * e ingresos reales del mismo periodo (para el Asistente 50/30/20).
@@ -94,9 +97,9 @@ export function useBudgets() {
     },
   });
 
-  const rawBudgets = query.data?.budgets || [];
-  const spentMap = query.data?.spentMap || {};
-  const incomeByCurrency = query.data?.incomeByCurrency || {};
+  const rawBudgets = query.data?.budgets ?? EMPTY_BUDGETS;
+  const spentMap = query.data?.spentMap ?? EMPTY_MAP;
+  const incomeByCurrency = query.data?.incomeByCurrency ?? EMPTY_MAP;
 
   // Lista de presupuestos con cálculo de gasto y porcentaje en su misma moneda
   const enrichedBudgets = useMemo(() => {

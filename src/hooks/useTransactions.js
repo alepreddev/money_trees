@@ -7,6 +7,8 @@ import { DEFAULT_CURRENCY, normalizeCurrency, roundMoney } from '@/lib/currency'
 import { getLocalDateISO, getMonthDateRange } from '@/lib/date';
 import { getOrderedCurrencies } from '@/lib/finance';
 
+const EMPTY_TRANSACTIONS = [];
+
 const TX_SELECT = `
   *,
   account:accounts!account_id ( id, name, icon, color, currency ),
@@ -95,7 +97,7 @@ export function useTransactions({ enabled = true } = {}) {
     },
   });
 
-  const rawList = listQuery.data || [];
+  const rawList = listQuery.data ?? EMPTY_TRANSACTIONS;
   const hasMore = rawList.length > limit;
   const transactions = useMemo(
     () => (hasMore ? rawList.slice(0, limit) : rawList),

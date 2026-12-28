@@ -6,6 +6,8 @@ import { queryKeys } from '@/lib/queryClient';
 import { DEFAULT_CURRENCY, normalizeCurrency, roundMoney } from '@/lib/currency';
 import { calculateTotalsByCurrency, emptyAccountTotals, getOrderedCurrencies } from '@/lib/finance';
 
+const EMPTY_ACCOUNTS = [];
+
 /**
  * useAccounts — Hook reactivo (TanStack Query) para gestionar cuentas multimoneda y archivado (`is_active`).
  */
@@ -29,7 +31,7 @@ export function useAccounts() {
     },
   });
 
-  const accounts = query.data || [];
+  const accounts = query.data ?? EMPTY_ACCOUNTS;
 
   const activeAccounts = useMemo(
     () => accounts.filter((a) => a.is_active !== false),

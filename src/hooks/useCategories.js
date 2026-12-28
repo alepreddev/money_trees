@@ -4,6 +4,8 @@ import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
 import { queryKeys } from '@/lib/queryClient';
 
+const EMPTY_CATEGORIES = [];
+
 /**
  * useCategories — Hook reactivo (TanStack Query) para gestionar categorías del usuario y del sistema.
  */
@@ -27,7 +29,7 @@ export function useCategories() {
     },
   });
 
-  const categories = query.data || [];
+  const categories = query.data ?? EMPTY_CATEGORIES;
 
   const incomeCategories = useMemo(
     () => categories.filter((c) => c.type === 'income'),

@@ -17,6 +17,7 @@ export function sanitizeText(value, { maxLen = 150, minLen = 1, fieldName = 'El 
 
   // Convertir a texto, eliminar caracteres de control no imprimibles y espacios en extremos
   const cleaned = String(value)
+    // eslint-disable-next-line no-control-regex
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
     .trim();
 
