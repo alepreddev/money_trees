@@ -1,77 +1,34 @@
-# 🏛️ Guía de Estándares Arquitectónicos y UI/UX (Money Trees)
+# Guía de Estándares UI/UX — Money Trees (Radix UI + Tailwind v4)
 
-Este documento define las directrices y estándares obligatorios para mantener una única coherencia visual, de experiencia de usuario (UX) y de lógica funcional en todos los módulos de **Money Trees**. Toda nueva pantalla, refactorización o funcionalidad debe ceñirse rigurosamente a estos patrones.
-
----
-
-## 1. 📅 Navegador de Mes y Fecha (`tx-month-nav`)
-
-Para cualquier módulo que requiera navegar o filtrar información por mes y año (Flujo de Caja, Presupuestos, Reportes, etc.), **está estrictamente prohibido crear barras o botones de navegación diferentes**. Se debe utilizar siempre el componente estándar:
-
-```jsx
-<div className="tx-month-nav">
-  <button onClick={goToPreviousMonth} className="tx-month-nav__btn" aria-label="Mes anterior">
-    ←
-  </button>
-  <div className="tx-month-nav__current" onClick={goToCurrentMonth} title="Volver al mes actual">
-    <span className="tx-month-nav__month">{MONTH_NAMES[month - 1]}</span>
-    <span className="tx-month-nav__year">{year}</span>
-  </div>
-  <button onClick={goToNextMonth} className="tx-month-nav__btn" aria-label="Mes siguiente">
-    →
-  </button>
-</div>
-```
-
-**Comportamiento:**
-- Los botones `←` y `→` retroceden o avanzan un mes.
-- Al hacer clic en el texto central (`Mes Año`), el sistema retorna inmediatamente al mes en curso (`goToCurrentMonth`).
+Este documento define las directrices oficiales de diseño y arquitectura de interfaz para **Money Trees**, alineadas con el sistema visual de `power-diagram` (Radix UI, Tailwind CSS v4, tipografía Geist y tokens neutros OKLCH).
 
 ---
 
-## 2. ⚡ Carga Dinámica y Fricción Cero (Sin Parpadeo de Pantalla)
-
-Cuando el usuario navega entre pestañas, cambia de mes o filtra transacciones/presupuestos:
-- **NUNCA** se debe desmontar el contenedor principal ni ocultar el encabezado (`page-header`), las pestañas de filtro (`filter-btn`) o el navegador de fecha (`tx-month-nav`) reemplazándolos con una pantalla de carga global (`loading-screen`).
-- La carga o actualización de datos **debe ser localizada** dentro de la sección específica de lista o cuadrícula (`tx-list` o `accounts-grid`):
-
-```jsx
-{loading ? (
-  <div className="loading-state" style={{ padding: '3rem', textAlign: 'center', color: 'var(--color-text-secondary)' }}>
-    Cargando datos...
-  </div>
-) : data.length === 0 ? (
-  <div className="empty-state">...</div>
-) : (
-  <div className="accounts-grid">...</div>
-)}
-```
-Esto garantiza una experiencia tipo SPA ultra fluida y reactiva en todos los módulos.
+## 1. Sistema Visual y Temas (`src/styles/app.css`, `src/config/themes.js`)
+- **Framework:** Tailwind CSS v4 con tokens semánticos OKLCH (`--background`, `--foreground`, `--card`, `--muted`, `--border`, `--primary`, `--ring`).
+- **Tipografía:** `Geist Variable` (`@fontsource-variable/geist`). Toda cifra financiera debe usar la utilidad `tabular-nums`.
+- **Modos:** Soporte nativo para **Claro**, **Oscuro** (`.dark`) y **Sistema** (`prefers-color-scheme`).
+- **Acento:** **Monocromo** por defecto (negro en modo claro / blanco en modo oscuro), personalizable desde *Configuración → Personalizar* entre 9 paletas (`--app-accent-*`).
+- **Semántica financiera:** Toda la estructura e iconografía es neutra blanco/negro; los tonos semánticos (`text-income`, `text-expense`, `text-warning`) se reservan sutilmente para montos y alertas presupuestarias.
 
 ---
 
-## 3. 🏷️ Encabezados y Pestañas de Filtro (`filter-btn`)
-
-- **Encabezados:** Todos los módulos usan la clase wrapper `.page-header` con `.page-header__row`, `.page-header__title` y `.page-header__action` para el botón principal de "+ Nuevo".
-- **Pestañas (Tabs) o Categorización:** Siempre utilizar botones tipo cápsula con la clase `.filter-btn`:
-
-```jsx
-<div className="categories-filters">
-  <button
-    onClick={() => setActiveTab('tab1')}
-    className={`filter-btn ${activeTab === 'tab1' ? 'filter-btn--active' : ''}`}
-  >
-    Opción 1
-  </button>
-</div>
-```
+## 2. Primitivas Radix UI (`src/components/ui/`)
+Toda nueva vista o formulario debe construirse usando las primitivas accesibles en `src/components/ui/`:
+- **Botones:** `<Button variant="default | outline | secondary | ghost | destructive" size="xs | sm | default | lg | icon | icon-sm | icon-xs" />`
+- **Modales y Confirmaciones:** `<Modal />` y `<ConfirmModal />` (basados en Radix `Dialog`: portal, focus trap, Escape y bloqueo de scroll nativos).
+- **Selectores:** `<Select>`, `<SelectTrigger>`, `<SelectContent>`, `<SelectItem>` (basados en Radix `Select`; nunca usar `<select>` nativo).
+- **Pestañas:** `<Tabs>`, `<TabsList>`, `<TabsTrigger>`, `<TabsContent>` (Radix `Tabs`).
+- **Barras de progreso:** `<Progress />` (Radix `Progress`).
+- **Notificaciones:** `Toast.show(msg, { status })` sobre `sonner` (`src/lib/toast.js`).
 
 ---
 
-## 4. 📝 Formulario y Ventanas Modales (`entity-form`)
+## 3. Iconografía Monocromática (`lucide-react`)
+- **Prohibido usar emojis en la interfaz.** Todos los iconos deben ser SVG monocromáticos de `lucide-react` (`strokeWidth={1.75}`).
+- Para iconos guardados en base de datos (`accounts.icon`, `categories.icon`, `saving_goals.icon`), usar siempre `<EntityIcon name={...} />` y `<IconPicker />` (`src/components/ui/entity-icon.jsx`), que mantienen compatibilidad automática con emojis heredados en registros antiguos.
 
-- Todo formulario dentro de una modal o página debe utilizar las clases oficiales neumórficas:
-  - Wrapper: `.entity-form`
-  - Campos: `.entity-form__field` + `.entity-form__label` + `.entity-form__input` / `.entity-form__select`
-  - Botones de acción: `.entity-form__actions` + `.entity-form__btn--primary` / `.entity-form__btn--secondary`
-- Las ventanas emergentes deben construirse con el componente `<Modal animation="top" | "bottom">`.
+---
+
+## 4. Carga Localizada y Fricción Cero
+- Al navegar entre pestañas, cambiar de mes o aplicar filtros, **nunca** desmontar el encabezado (`<header>`) ni los controles de filtro; renderizar el estado de carga (`<Loader2 className="size-4 animate-spin" />`) de forma localizada dentro de la lista o cuadrícula.
