@@ -1,0 +1,213 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "@fontsource-variable/geist";
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: #18181b;
+  --primary-foreground: #ffffff;
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: rgba(24, 24, 27, 0.30);
+  --radius: 0.625rem;
+
+  /* Variables dinámicas del acento (Monocromo por defecto) */
+  --app-accent-main: #18181b;
+  --app-accent-hover: #27272a;
+  --app-accent-active: #09090b;
+  --app-accent-contrast: #ffffff;
+  --app-accent-text: #18181b;
+  --app-accent-subtle: rgba(24, 24, 27, 0.08);
+  --app-accent-subtle-hover: rgba(24, 24, 27, 0.14);
+  --app-accent-border: rgba(24, 24, 27, 0.25);
+  --app-accent-ring: rgba(24, 24, 27, 0.30);
+
+  /* Semánticos financieros sutiles y refinados */
+  --income: #059669;
+  --income-subtle: rgba(5, 150, 105, 0.10);
+  --expense: #e11d48;
+  --expense-subtle: rgba(225, 29, 72, 0.10);
+  --transfer: #52525b;
+  --transfer-subtle: rgba(82, 82, 91, 0.10);
+  --warning: #d97706;
+  --warning-subtle: rgba(217, 119, 6, 0.10);
+}
+
+@theme inline {
+  --font-heading: var(--font-sans);
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, -apple-system, sans-serif;
+
+  --color-app-accent: var(--app-accent-main);
+  --color-app-accent-hover: var(--app-accent-hover);
+  --color-app-accent-active: var(--app-accent-active);
+  --color-app-accent-contrast: var(--app-accent-contrast);
+  --color-app-accent-text: var(--app-accent-text);
+  --color-app-accent-subtle: var(--app-accent-subtle);
+  --color-app-accent-subtle-hover: var(--app-accent-subtle-hover);
+  --color-app-accent-border: var(--app-accent-border);
+  --color-app-accent-ring: var(--app-accent-ring);
+
+  --color-income: var(--income);
+  --color-income-subtle: var(--income-subtle);
+  --color-expense: var(--expense);
+  --color-expense-subtle: var(--expense-subtle);
+  --color-transfer: var(--transfer);
+  --color-transfer-subtle: var(--transfer-subtle);
+  --color-warning: var(--warning);
+  --color-warning-subtle: var(--warning-subtle);
+
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+}
+
+.dark {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: #ffffff;
+  --primary-foreground: #09090b;
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: rgba(255, 255, 255, 0.35);
+
+  --app-accent-main: #ffffff;
+  --app-accent-hover: #e4e4e7;
+  --app-accent-active: #d4d4d8;
+  --app-accent-contrast: #09090b;
+  --app-accent-text: #ffffff;
+  --app-accent-subtle: rgba(255, 255, 255, 0.12);
+  --app-accent-subtle-hover: rgba(255, 255, 255, 0.20);
+  --app-accent-border: rgba(255, 255, 255, 0.30);
+  --app-accent-ring: rgba(255, 255, 255, 0.40);
+
+  --income: #34d399;
+  --income-subtle: rgba(52, 211, 153, 0.14);
+  --expense: #fb7185;
+  --expense-subtle: rgba(251, 113, 133, 0.14);
+  --transfer: #a1a1aa;
+  --transfer-subtle: rgba(161, 161, 170, 0.14);
+  --warning: #fbbf24;
+  --warning-subtle: rgba(251, 191, 36, 0.14);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  html {
+    @apply font-sans;
+  }
+
+  body {
+    @apply bg-background text-foreground min-h-screen antialiased selection:bg-app-accent-subtle selection:text-app-accent-text;
+  }
+
+  /* Normalización de inputs nativos (date, color) en modo oscuro/claro */
+  input[type="date"] {
+    color-scheme: light;
+  }
+  .dark input[type="date"] {
+    color-scheme: dark;
+  }
+}
+
+/* ==========================================================
+   ESTILOS DE BARRAS DE SCROLL GLOBALES (Minimalistas 6px)
+   ========================================================== */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
+}
+
+.dark * {
+  scrollbar-color: rgba(113, 113, 122, 0.45) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-button {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent !important;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: rgba(148, 163, 184, 0.45);
+  border-radius: 9999px;
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(100, 116, 139, 0.75);
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background-color: rgba(113, 113, 122, 0.45);
+}
+
+.dark ::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(161, 161, 170, 0.75);
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent !important;
+}
