@@ -31,19 +31,21 @@ export default function AppLayout() {
   const { user, profile, signOut } = useAuth();
   const { resolvedMode, toggleMode } = useTheme();
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [failedAvatarUrl, setFailedAvatarUrl] = useState(null);
 
   const avatarUrl =
     profile?.avatar_url ||
     user?.user_metadata?.avatar_url ||
     user?.user_metadata?.picture ||
     null;
+  const showAvatar = Boolean(avatarUrl) && failedAvatarUrl !== avatarUrl;
   const displayName =
     profile?.full_name ||
     user?.user_metadata?.full_name ||
     user?.user_metadata?.name ||
     user?.email ||
     'Usuario';
-  const initial = displayName ? displayName.charAt(0).toUpperCase() : 'U';
+  const initial = (user?.email || displayName || 'U').charAt(0).toUpperCase();
 
   async function handleSignOut() {
     await signOut();
@@ -129,18 +131,23 @@ export default function AppLayout() {
             <button
               type="button"
               onClick={() => setIsSettingsOpen(true)}
-              className="flex items-center gap-2 rounded-lg border border-border bg-background px-2 py-1 text-left transition-colors hover:bg-muted cursor-pointer"
+              className="flex items-center gap-2 rounded-lg px-2 py-1 text-left transition-colors hover:bg-muted cursor-pointer"
               aria-label="Abrir configuración de cuenta"
               title="Configuración de cuenta"
             >
               <div className="flex size-6 items-center justify-center overflow-hidden rounded-full bg-primary text-[11px] font-semibold text-primary-foreground shrink-0">
-                {avatarUrl ? (
-                  <img src={avatarUrl} alt={displayName} className="size-full object-cover" />
+                {showAvatar ? (
+                  <img
+                    src={avatarUrl}
+                    alt={displayName}
+                    onError={() => setFailedAvatarUrl(avatarUrl)}
+                    className="size-full object-cover"
+                  />
                 ) : (
                   <span>{initial}</span>
                 )}
               </div>
-              <span className="hidden sm:inline max-w-[120px] truncate text-xs font-medium text-foreground pr-1">
+              <span className="hidden sm:inline max-w-[120px] truncate text-xs font-medium text-foreground">
                 {displayName}
               </span>
             </button>
