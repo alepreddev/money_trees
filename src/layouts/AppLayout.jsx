@@ -131,6 +131,7 @@ export default function AppLayout() {
               onClick={() => setIsSettingsOpen(true)}
               className="flex items-center gap-2 rounded-lg border border-border bg-card px-2 py-1 text-left transition-colors hover:bg-muted cursor-pointer"
               aria-label="Abrir configuración de cuenta"
+              title="Configuración de cuenta"
             >
               <div className="flex size-6 items-center justify-center overflow-hidden rounded-full bg-primary text-[11px] font-semibold text-primary-foreground shrink-0">
                 {avatarUrl ? (
@@ -187,6 +188,7 @@ export default function AppLayout() {
           <NavLink
             to="/transactions/new"
             aria-label="Nuevo movimiento"
+            title="Nuevo movimiento"
             className="flex items-center justify-center"
           >
             <span className="flex size-10 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-md transition-transform active:scale-95">

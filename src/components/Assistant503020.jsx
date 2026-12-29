@@ -72,7 +72,7 @@ export default function Assistant503020({
 
   return (
     <Card className="p-6 space-y-6">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-5 pb-5 border-b border-border">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-5 pb-2">
         <div className="space-y-1.5">
           <Badge variant="outline" className="gap-1">
             <Scale className="size-3" />
@@ -160,7 +160,7 @@ export default function Assistant503020({
           return (
             <div
               key={bucket.title}
-              className="flex flex-col gap-3 rounded-xl border border-border bg-muted/30 p-5"
+              className="flex flex-col gap-3 rounded-2xl bg-background/80 dark:bg-zinc-950/45 p-5"
             >
               <div className="flex items-center justify-between">
                 <Icon className="size-5 text-foreground" strokeWidth={1.75} />

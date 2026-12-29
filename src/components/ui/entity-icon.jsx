@@ -34,7 +34,7 @@ import {
   Wallet,
   Zap,
 } from 'lucide-react';
-import { resolveIconKey } from '@/lib/icons';
+import { getIconLabel, resolveIconKey } from '@/lib/icons';
 import { cn } from '@/lib/utils';
 
 const ICON_COMPONENTS = {
@@ -92,12 +92,14 @@ export function IconPicker({ options, value, onChange, fallback = 'tag' }) {
     <div className="grid grid-cols-6 sm:grid-cols-8 gap-1.5">
       {options.map((iconKey) => {
         const isSelected = currentKey === iconKey;
+        const label = getIconLabel(iconKey);
         return (
           <button
             key={iconKey}
             type="button"
             onClick={() => onChange(iconKey)}
-            aria-label={`Icono ${iconKey}`}
+            title={label}
+            aria-label={label}
             aria-pressed={isSelected}
             className={cn(
               'flex h-9 w-full items-center justify-center rounded-lg border transition-all cursor-pointer',

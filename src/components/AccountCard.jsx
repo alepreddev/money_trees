@@ -61,7 +61,7 @@ export default function AccountCard({ account, onEdit, onDelete, onToggleArchive
     <>
       <article
         className={cn(
-          'group flex flex-col justify-between gap-4 rounded-xl border border-border bg-card p-5 transition-all hover:border-app-accent-border hover:shadow-sm',
+          'group flex flex-col justify-between gap-5 rounded-3xl bg-card p-6 transition-colors hover:bg-card-hover',
           isArchived && 'opacity-65'
         )}
       >
@@ -121,7 +121,7 @@ export default function AccountCard({ account, onEdit, onDelete, onToggleArchive
           </div>
         </div>
 
-        <div className="pt-2 border-t border-border/60 flex items-baseline justify-between gap-2">
+        <div className="pt-1 flex items-baseline justify-between gap-2">
           <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
             Saldo
           </span>

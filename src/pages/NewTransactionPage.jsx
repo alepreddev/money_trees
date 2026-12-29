@@ -43,6 +43,7 @@ export default function NewTransactionPage() {
           size="icon-sm"
           onClick={() => navigate(-1)}
           aria-label="Volver"
+          title="Volver"
         >
           <ArrowLeft className="size-4" />
         </Button>

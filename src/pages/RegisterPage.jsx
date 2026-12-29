@@ -74,7 +74,7 @@ export default function RegisterPage() {
   if (success) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background p-4">
-        <div className="w-full max-w-md rounded-2xl border border-border bg-card p-8 text-center space-y-4">
+        <div className="w-full max-w-md rounded-3xl border border-border bg-popover p-8 text-center space-y-4">
           <CheckCircle2 className="mx-auto size-8 text-foreground" strokeWidth={1.5} />
           <h2 className="text-lg font-semibold text-foreground">¡Revisa tu correo!</h2>
           <p className="text-xs text-muted-foreground leading-relaxed">
@@ -91,7 +91,7 @@ export default function RegisterPage() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background p-4 sm:p-6">
-      <div className="grid w-full max-w-4xl overflow-hidden rounded-2xl border border-border bg-card md:grid-cols-2">
+      <div className="grid w-full max-w-4xl overflow-hidden rounded-3xl border border-border bg-popover md:grid-cols-2">
         <div className="flex flex-col justify-center gap-5 p-7 sm:p-10">
           <div className="space-y-1.5 text-center md:text-left">
             <div className="inline-flex items-center justify-center md:justify-start gap-2.5">
@@ -162,6 +162,7 @@ export default function RegisterPage() {
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
                   aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                  title={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
                   className="absolute right-2.5 rounded-md p-1 text-muted-foreground hover:text-foreground cursor-pointer"
                 >
                   {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
@@ -187,6 +188,7 @@ export default function RegisterPage() {
                   type="button"
                   onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                   aria-label={showConfirmPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                  title={showConfirmPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
                   className="absolute right-2.5 rounded-md p-1 text-muted-foreground hover:text-foreground cursor-pointer"
                 >
                   {showConfirmPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}

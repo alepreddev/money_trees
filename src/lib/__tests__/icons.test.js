@@ -4,6 +4,8 @@ import {
   EXPENSE_ICON_KEYS,
   GOAL_ICON_KEYS,
   INCOME_ICON_KEYS,
+  VALID_ICON_KEYS,
+  getIconLabel,
   resolveIconKey,
 } from '@/lib/icons';
 
@@ -25,10 +27,18 @@ describe('monochrome icon registry', () => {
     expect(resolveIconKey(null, 'target')).toBe('target');
   });
 
-  it('provides non-empty icon catalogs for every domain', () => {
+  it('provides non-empty icon catalogs and Spanish labels for every valid icon', () => {
     expect(ACCOUNT_ICON_KEYS.length).toBeGreaterThan(0);
     expect(INCOME_ICON_KEYS.length).toBeGreaterThan(0);
     expect(EXPENSE_ICON_KEYS.length).toBeGreaterThan(0);
     expect(GOAL_ICON_KEYS.length).toBeGreaterThan(0);
+
+    for (const key of VALID_ICON_KEYS) {
+      const label = getIconLabel(key);
+      expect(label).toBeTruthy();
+      expect(label).not.toBe('Icono');
+    }
+    expect(getIconLabel('landmark')).toBe('Banco');
+    expect(getIconLabel('utensils')).toBe('Alimentación');
   });
 });

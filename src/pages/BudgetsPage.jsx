@@ -185,6 +185,7 @@ export default function BudgetsPage() {
                 size="icon-xs"
                 onClick={goToPreviousMonth}
                 aria-label="Mes anterior"
+                title="Mes anterior"
               >
                 <ChevronLeft className="size-4" />
               </Button>
@@ -204,6 +205,7 @@ export default function BudgetsPage() {
                 size="icon-xs"
                 onClick={goToNextMonth}
                 aria-label="Mes siguiente"
+                title="Mes siguiente"
               >
                 <ChevronRight className="size-4" />
               </Button>
@@ -262,7 +264,7 @@ export default function BudgetsPage() {
               <span>Cargando presupuestos del mes...</span>
             </div>
           ) : filteredBudgets.length === 0 ? (
-            <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-card/50 px-6 py-14 text-center space-y-3">
+            <div className="flex flex-col items-center justify-center rounded-3xl bg-card px-6 py-14 text-center space-y-3">
               <PieChart className="size-7 text-muted-foreground" strokeWidth={1.5} />
               <div>
                 <h3 className="text-sm font-semibold text-foreground">Sin presupuestos definidos</h3>
@@ -331,7 +333,7 @@ export default function BudgetsPage() {
               <span>Cargando metas de ahorro...</span>
             </div>
           ) : goals.length === 0 ? (
-            <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-card/50 px-6 py-14 text-center space-y-3">
+            <div className="flex flex-col items-center justify-center rounded-3xl bg-card px-6 py-14 text-center space-y-3">
               <Target className="size-7 text-muted-foreground" strokeWidth={1.5} />
               <div>
                 <h3 className="text-sm font-semibold text-foreground">Sin metas de ahorro</h3>

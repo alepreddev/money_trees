@@ -44,7 +44,7 @@ export default function TransactionCard({ transaction, onDelete }) {
 
   return (
     <>
-      <article className="group flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 transition-colors hover:bg-muted/40">
+      <article className="group flex items-center justify-between gap-3 rounded-2xl bg-card px-5 py-3.5 transition-colors hover:bg-card-hover">
         <div className="flex items-center gap-3 min-w-0 flex-1">
           <EntityIcon name={iconName} fallback="banknote" className="size-5 text-foreground" />
 
@@ -94,6 +94,7 @@ export default function TransactionCard({ transaction, onDelete }) {
               size="icon-xs"
               onClick={() => setShowConfirm(true)}
               aria-label="Eliminar transacción"
+              title="Eliminar transacción"
               className="opacity-60 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 hover:text-rose-600 hover:bg-rose-500/10 transition-opacity"
             >
               <Trash2 className="size-3.5" />

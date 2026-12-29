@@ -44,7 +44,7 @@ export default function LoginPage() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background p-4 sm:p-6">
-      <div className="grid w-full max-w-4xl overflow-hidden rounded-2xl border border-border bg-card md:grid-cols-2">
+      <div className="grid w-full max-w-4xl overflow-hidden rounded-3xl border border-border bg-popover md:grid-cols-2">
         {/* Formulario */}
         <div className="flex flex-col justify-center gap-6 p-7 sm:p-10">
           <div className="space-y-2 text-center md:text-left">
@@ -104,6 +104,7 @@ export default function LoginPage() {
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
                   aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                  title={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
                   className="absolute right-2.5 rounded-md p-1 text-muted-foreground hover:text-foreground cursor-pointer"
                 >
                   {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}

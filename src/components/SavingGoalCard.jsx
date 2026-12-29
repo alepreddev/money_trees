@@ -11,7 +11,6 @@ import { Toast } from '@/lib/toast';
 import { DEFAULT_CURRENCY, formatCurrency, normalizeCurrency } from '@/lib/currency';
 import { getFriendlyErrorMessage } from '@/lib/errors';
 import { validateAmount } from '@/lib/validators';
-import { cn } from '@/lib/utils';
 
 export default function SavingGoalCard({ goal, onEdit, onDelete, onContribute }) {
   const [showConfirm, setShowConfirm] = useState(false);
@@ -64,12 +63,7 @@ export default function SavingGoalCard({ goal, onEdit, onDelete, onContribute })
 
   return (
     <>
-      <article
-        className={cn(
-          'flex flex-col justify-between gap-4 rounded-xl border bg-card p-5 transition-all hover:border-app-accent-border hover:shadow-sm',
-          goal.is_emergency_fund ? 'border-foreground/40' : 'border-border'
-        )}
-      >
+      <article className="flex flex-col justify-between gap-4 rounded-3xl bg-card p-6 transition-colors hover:bg-card-hover">
         <div className="space-y-4">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
@@ -99,6 +93,7 @@ export default function SavingGoalCard({ goal, onEdit, onDelete, onContribute })
                 size="icon-xs"
                 onClick={() => onEdit(goal)}
                 aria-label={`Editar ${goal.name}`}
+                title="Editar meta"
               >
                 <Pencil className="size-3.5" />
               </Button>
@@ -108,6 +103,7 @@ export default function SavingGoalCard({ goal, onEdit, onDelete, onContribute })
                 size="icon-xs"
                 onClick={() => setShowConfirm(true)}
                 aria-label={`Eliminar ${goal.name}`}
+                title="Eliminar meta"
                 className="hover:text-rose-600 hover:bg-rose-500/10"
               >
                 <Trash2 className="size-3.5" />

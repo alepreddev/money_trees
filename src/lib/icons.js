@@ -109,6 +109,51 @@ export const VALID_ICON_KEYS = new Set([
   'arrow-left-right',
 ]);
 
+export const ICON_LABELS = {
+  'arrow-left-right': 'Transferencia',
+  banknote: 'Efectivo',
+  'bar-chart': 'Finanzas y negocios',
+  'book-open': 'Educación',
+  briefcase: 'Salario y trabajo',
+  car: 'Transporte y vehículo',
+  coffee: 'Café y salidas',
+  coins: 'Monedas y cambio',
+  'credit-card': 'Tarjeta de crédito',
+  film: 'Entretenimiento',
+  gamepad: 'Videojuegos y ocio',
+  gem: 'Joyas y ahorros de valor',
+  gift: 'Regalos',
+  handshake: 'Comisiones y acuerdos',
+  'heart-pulse': 'Salud',
+  home: 'Vivienda y hogar',
+  landmark: 'Banco',
+  laptop: 'Freelance y tecnología',
+  package: 'Paquetes y otros',
+  palmtree: 'Vacaciones',
+  'piggy-bank': 'Ahorro',
+  plane: 'Viajes',
+  rocket: 'Emprendimiento y proyectos',
+  shield: 'Fondo de emergencia',
+  shirt: 'Ropa y calzado',
+  'shopping-bag': 'Compras',
+  smartphone: 'Suscripciones y telefonía',
+  tag: 'Etiqueta y otros',
+  target: 'Meta de ahorro',
+  'trending-up': 'Inversiones',
+  trophy: 'Premios y bonos',
+  utensils: 'Alimentación',
+  wallet: 'Billetera',
+  zap: 'Servicios y energía',
+};
+
+/**
+ * Devuelve la etiqueta descriptiva en español para un icono (usada en title y aria-label).
+ */
+export function getIconLabel(key) {
+  const resolved = resolveIconKey(key, 'tag');
+  return ICON_LABELS[resolved] || 'Icono';
+}
+
 /**
  * Resuelve cualquier valor guardado en DB (clave Lucide o emoji legacy) a una clave Lucide válida.
  */

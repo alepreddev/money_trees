@@ -183,7 +183,7 @@ export default function AccountsPage() {
           <span>Cargando cuentas...</span>
         </div>
       ) : activeAccounts.length === 0 && archivedAccounts.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-card/50 px-6 py-14 text-center space-y-3">
+        <div className="flex flex-col items-center justify-center rounded-3xl bg-card px-6 py-14 text-center space-y-3">
           <Wallet className="size-7 text-muted-foreground" strokeWidth={1.5} />
           <div>
             <h3 className="text-sm font-semibold text-foreground">No tienes cuentas aún</h3>

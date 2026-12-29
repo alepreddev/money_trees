@@ -129,6 +129,7 @@ export default function TransactionsPage() {
             size="icon-xs"
             onClick={goToPreviousMonth}
             aria-label="Mes anterior"
+            title="Mes anterior"
           >
             <ChevronLeft className="size-4" />
           </Button>
@@ -148,6 +149,7 @@ export default function TransactionsPage() {
             size="icon-xs"
             onClick={goToNextMonth}
             aria-label="Mes siguiente"
+            title="Mes siguiente"
           >
             <ChevronRight className="size-4" />
           </Button>
@@ -297,7 +299,7 @@ export default function TransactionsPage() {
           <span>Cargando movimientos de {getMonthName(filters.month)}...</span>
         </div>
       ) : transactions.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-card/50 px-6 py-14 text-center space-y-3">
+        <div className="flex flex-col items-center justify-center rounded-3xl bg-card px-6 py-14 text-center space-y-3">
           <ReceiptText className="size-7 text-muted-foreground" strokeWidth={1.5} />
           <div>
             <h3 className="text-sm font-semibold text-foreground">Sin movimientos este mes</h3>

@@ -203,7 +203,7 @@ export default function CategoriesPage() {
           )}
 
           {filteredCategories.length === 0 && (
-            <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-card/50 px-6 py-14 text-center space-y-2">
+            <div className="flex flex-col items-center justify-center rounded-3xl bg-card px-6 py-14 text-center space-y-2">
               <Tags className="size-7 text-muted-foreground" strokeWidth={1.5} />
               <h3 className="text-sm font-semibold text-foreground">No hay categorías</h3>
               <p className="text-xs text-muted-foreground">

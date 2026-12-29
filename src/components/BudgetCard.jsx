@@ -35,7 +35,7 @@ export default function BudgetCard({ budget, onEdit, onDelete }) {
 
   return (
     <>
-      <article className="flex flex-col gap-4 rounded-xl border border-border bg-card p-5 transition-all hover:border-app-accent-border hover:shadow-sm">
+      <article className="flex flex-col gap-4 rounded-3xl bg-card p-6 transition-colors hover:bg-card-hover">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <EntityIcon name={catIcon} fallback="tag" className="size-5 text-foreground" />
@@ -52,6 +52,7 @@ export default function BudgetCard({ budget, onEdit, onDelete }) {
               size="icon-xs"
               onClick={() => onEdit(budget)}
               aria-label={`Editar presupuesto de ${catName}`}
+              title="Editar presupuesto"
             >
               <Pencil className="size-3.5" />
             </Button>
@@ -61,6 +62,7 @@ export default function BudgetCard({ budget, onEdit, onDelete }) {
               size="icon-xs"
               onClick={() => setShowConfirm(true)}
               aria-label={`Eliminar presupuesto de ${catName}`}
+              title="Eliminar presupuesto"
               className="hover:text-rose-600 hover:bg-rose-500/10"
             >
               <Trash2 className="size-3.5" />
