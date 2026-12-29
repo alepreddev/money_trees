@@ -174,7 +174,7 @@ export default function SettingsModal({ isOpen, onClose, user, profile, onSignOu
                 </div>
 
                 {/* Filas de configuración */}
-                <div className="divide-y divide-border rounded-xl border border-border bg-card">
+                <div className="divide-y divide-border rounded-xl border border-border bg-background dark:bg-zinc-950/40">
                   <div className="flex items-center justify-between gap-4 p-4">
                     <div className="flex items-center gap-2.5 text-xs text-muted-foreground">
                       <ShieldCheck className="size-4 text-foreground shrink-0" strokeWidth={1.75} />
@@ -260,7 +260,7 @@ export default function SettingsModal({ isOpen, onClose, user, profile, onSignOu
                             'relative flex flex-col justify-between rounded-xl border p-3.5 min-h-[88px] text-left transition-all cursor-pointer',
                             isSelected
                               ? 'bg-app-accent-subtle border-app-accent-border shadow-xs'
-                              : 'bg-card border-border hover:bg-muted/50'
+                              : 'bg-background border-border hover:bg-muted/50 dark:bg-zinc-950/40 dark:hover:bg-zinc-900'
                           )}
                         >
                           <div className="flex items-start justify-between w-full">
@@ -308,7 +308,7 @@ export default function SettingsModal({ isOpen, onClose, user, profile, onSignOu
                             'flex items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-all cursor-pointer',
                             isSelected
                               ? 'bg-app-accent-subtle border-app-accent-border'
-                              : 'bg-card border-border hover:bg-muted/50'
+                              : 'bg-background border-border hover:bg-muted/50 dark:bg-zinc-950/40 dark:hover:bg-zinc-900'
                           )}
                         >
                           <span

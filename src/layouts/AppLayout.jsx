@@ -129,7 +129,7 @@ export default function AppLayout() {
             <button
               type="button"
               onClick={() => setIsSettingsOpen(true)}
-              className="flex items-center gap-2 rounded-lg border border-border bg-card px-2 py-1 text-left transition-colors hover:bg-muted cursor-pointer"
+              className="flex items-center gap-2 rounded-lg border border-border bg-background px-2 py-1 text-left transition-colors hover:bg-muted cursor-pointer"
               aria-label="Abrir configuración de cuenta"
               title="Configuración de cuenta"
             >

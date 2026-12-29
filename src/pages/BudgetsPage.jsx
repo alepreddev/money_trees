@@ -178,7 +178,7 @@ export default function BudgetsPage() {
         {/* PESTAÑA 1: PRESUPUESTOS */}
         <TabsContent value="budgets" className="space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="inline-flex items-center gap-1 rounded-lg border border-border bg-card p-1 shadow-xs">
+            <div className="inline-flex items-center gap-1 rounded-lg border border-border bg-background p-1 shadow-xs">
               <Button
                 type="button"
                 variant="ghost"
