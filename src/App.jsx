@@ -37,7 +37,7 @@ function ThemedToaster() {
       closeButton
       toastOptions={{
         classNames: {
-          toast: 'font-sans border border-border bg-card text-foreground shadow-lg rounded-xl text-xs',
+          toast: 'font-sans border border-border bg-popover text-popover-foreground shadow-lg rounded-xl text-xs',
           title: 'font-medium',
           description: 'text-muted-foreground',
         },
